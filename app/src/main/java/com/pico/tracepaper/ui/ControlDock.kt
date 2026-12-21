@@ -53,12 +53,14 @@ import com.pico.tracepaper.model.TraceUiState
 import com.pico.tracepaper.state.TraceStateStore
 import kotlin.math.roundToInt
 
-private val AccentCyan = Color(0xFF38BDF8)
-private val AccentEmerald = Color(0xFF34D399)
-private val AccentCoral = Color(0xFFF87171)
-private val SubtleStroke = Color(0x33FFFFFF)
-private val TextPrimary = Color(0xFFF8FAFC)
-private val TextSecondary = Color(0xB8E2E8F0)
+private val AccentCyan = Color(0xFF0EA5E9)
+private val AccentEmerald = Color(0xFF10B981)
+private val AccentCoral = Color(0xFFEF4444)
+private val SectionBg = Color(0x120F172A)
+private val TabTrackBg = Color(0x140F172A)
+private val SubtleStroke = Color(0x1E0F172A)
+private val InkPrimary = Color(0xFF0F172A)
+private val InkSecondary = Color(0xFF334155)
 
 @Composable
 fun TopActionBar(
@@ -84,7 +86,7 @@ fun TopActionBar(
             )
             Text(
                 text = "解锁",
-                color = TextPrimary,
+                color = InkPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -112,7 +114,7 @@ fun TopActionBar(
             )
             Text(
                 text = "灵绘描图",
-                color = TextPrimary,
+                color = InkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -165,12 +167,13 @@ fun InspectorPanel(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Native-feeling segmented tab bar
+        // Flat translucent tab track inside the single outer glass panel (avoids nested material Z-fighting)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .backgroundMaterial(enable = true, style = Material.Thin)
+                .background(TabTrackBg)
+                .border(1.dp, SubtleStroke, RoundedCornerShape(14.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -180,14 +183,17 @@ fun InspectorPanel(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Color(0x38FFFFFF) else Color.Transparent)
+                        .background(
+                            if (selected) Color(0xCCFFFFFF)
+                            else Color.Transparent,
+                        )
                         .clickable { TraceStateStore.setActiveTab(tab) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = tab.label,
-                        color = if (selected) TextPrimary else TextSecondary,
+                        color = if (selected) InkPrimary else InkSecondary,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -274,13 +280,17 @@ private fun CopybookTabContent(state: TraceUiState) {
         BasicTextField(
             value = draftText,
             onValueChange = { draftText = it },
-            textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp),
+            textStyle = TextStyle(
+                color = Color(0xFF0F172A),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            ),
             cursorBrush = SolidColor(AccentCyan),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0x28000000))
+                .background(Color(0x55FFFFFF))
                 .border(1.dp, SubtleStroke, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )
@@ -486,8 +496,9 @@ private fun FilterTabContent(state: TraceUiState) {
                     )
                     Text(
                         text = tint.label,
-                        color = if (selected) TextPrimary else TextSecondary,
+                        color = if (selected) InkPrimary else InkSecondary,
                         fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
             }
@@ -679,13 +690,14 @@ private fun GlassSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .backgroundMaterial(enable = true, style = Material.Thin)
+            .background(SectionBg)
+            .border(1.dp, SubtleStroke, RoundedCornerShape(16.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = title,
-            color = TextPrimary,
+            color = InkPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -706,8 +718,8 @@ private fun LabeledSlider(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = label, color = TextSecondary, fontSize = 11.sp)
-            Text(text = valueText, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(text = label, color = InkSecondary, fontSize = 11.sp)
+            Text(text = valueText, color = InkPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
         Slider(
             value = value,
@@ -729,7 +741,12 @@ private fun LabeledSwitch(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(
+            text = label,
+            color = InkSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f),
+        )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
