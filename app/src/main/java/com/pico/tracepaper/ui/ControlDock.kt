@@ -595,40 +595,64 @@ private fun StageTabContent(
     state: TraceUiState,
     onToggleStage: () -> Unit,
 ) {
-    GlassSection("3D 桌面投射") {
+    GlassSection("桌面自动吸附") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = "状态", color = InkSecondary, fontSize = 11.sp)
+            Text(
+                text = if (state.detectedTableCount > 0) "${state.deskSnapStatus} (${state.detectedTableCount})" else state.deskSnapStatus,
+                color = if (state.isDeskSnapped) AccentEmerald else AccentCyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         Button(
             onClick = onToggleStage,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(text = if (state.isStageOpen) "退出投影" else "开启投影")
         }
+        LabeledSwitch("自动吸附桌面", state.autoSnapDesk) { TraceStateStore.setAutoSnapDesk(it) }
+        if (state.isStageOpen) {
+            Button(
+                onClick = { TraceStateStore.triggerResnapDesk() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("重新吸附最近桌面")
+            }
+        }
         LabeledSwitch("锁定姿态", state.stageLocked) { TraceStateStore.toggleStageLocked() }
     }
 
-    GlassSection("倾角") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ToggleButton(
-                checked = state.stageTiltDeg >= 85f,
-                onCheckedChange = { TraceStateStore.setStageTiltDeg(90f) },
-                modifier = Modifier.weight(1f),
-            ) { Text("桌面", fontSize = 12.sp) }
-            ToggleButton(
-                checked = state.stageTiltDeg in 20f..40f,
-                onCheckedChange = { TraceStateStore.setStageTiltDeg(30f) },
-                modifier = Modifier.weight(1f),
-            ) { Text("画板", fontSize = 12.sp) }
-            ToggleButton(
-                checked = state.stageTiltDeg <= 5f,
-                onCheckedChange = { TraceStateStore.setStageTiltDeg(0f) },
-                modifier = Modifier.weight(1f),
-            ) { Text("墙面", fontSize = 12.sp) }
+    if (!state.autoSnapDesk || !state.isDeskSnapped) {
+        GlassSection("倾角") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ToggleButton(
+                    checked = state.stageTiltDeg >= 85f,
+                    onCheckedChange = { TraceStateStore.setStageTiltDeg(90f) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("桌面", fontSize = 12.sp) }
+                ToggleButton(
+                    checked = state.stageTiltDeg in 20f..40f,
+                    onCheckedChange = { TraceStateStore.setStageTiltDeg(30f) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("画板", fontSize = 12.sp) }
+                ToggleButton(
+                    checked = state.stageTiltDeg <= 5f,
+                    onCheckedChange = { TraceStateStore.setStageTiltDeg(0f) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("墙面", fontSize = 12.sp) }
+            }
         }
     }
 
-    GlassSection("位置与尺寸") {
+    GlassSection("桌面微调") {
         val disabled = state.stageLocked
         LabeledSlider(
             label = "宽度",
@@ -638,33 +662,42 @@ private fun StageTabContent(
             onValueChange = { if (!disabled) TraceStateStore.setStageWidthMeters(it) },
         )
         LabeledSlider(
-            label = "距离",
-            valueText = String.format("%.2f m", state.stageDistance),
-            value = state.stageDistance,
-            range = 0.30f..1.60f,
-            onValueChange = { if (!disabled) TraceStateStore.setStageDistance(it) },
+            label = "左右",
+            valueText = "${(state.deskOffsetX * 100f).roundToInt()} cm",
+            value = state.deskOffsetX,
+            range = -0.45f..0.45f,
+            onValueChange = { if (!disabled) TraceStateStore.setDeskOffsetX(it) },
         )
         LabeledSlider(
-            label = "高度",
-            valueText = String.format("%.2f m", state.stageHeight),
-            value = state.stageHeight,
-            range = -0.70f..0.50f,
-            onValueChange = { if (!disabled) TraceStateStore.setStageHeight(it) },
+            label = "前后",
+            valueText = "${(state.deskOffsetZ * 100f).roundToInt()} cm",
+            value = state.deskOffsetZ,
+            range = -0.45f..0.45f,
+            onValueChange = { if (!disabled) TraceStateStore.setDeskOffsetZ(it) },
         )
-        LabeledSlider(
-            label = "倾角",
-            valueText = "${state.stageTiltDeg.roundToInt()}°",
-            value = state.stageTiltDeg,
-            range = 0f..90f,
-            onValueChange = { if (!disabled) TraceStateStore.setStageTiltDeg(it) },
-        )
-        LabeledSlider(
-            label = "偏航",
-            valueText = "${state.stageYawDeg.roundToInt()}°",
-            value = state.stageYawDeg,
-            range = -180f..180f,
-            onValueChange = { if (!disabled) TraceStateStore.setStageYawDeg(it) },
-        )
+        if (!state.autoSnapDesk || !state.isDeskSnapped) {
+            LabeledSlider(
+                label = "距离",
+                valueText = String.format("%.2f m", state.stageDistance),
+                value = state.stageDistance,
+                range = 0.30f..1.60f,
+                onValueChange = { if (!disabled) TraceStateStore.setStageDistance(it) },
+            )
+            LabeledSlider(
+                label = "高度",
+                valueText = String.format("%.2f m", state.stageHeight),
+                value = state.stageHeight,
+                range = -0.70f..0.50f,
+                onValueChange = { if (!disabled) TraceStateStore.setStageHeight(it) },
+            )
+            LabeledSlider(
+                label = "倾角",
+                valueText = "${state.stageTiltDeg.roundToInt()}°",
+                value = state.stageTiltDeg,
+                range = 0f..90f,
+                onValueChange = { if (!disabled) TraceStateStore.setStageTiltDeg(it) },
+            )
+        }
         LabeledSlider(
             label = "旋转",
             valueText = "${state.stageRollDeg.roundToInt()}°",

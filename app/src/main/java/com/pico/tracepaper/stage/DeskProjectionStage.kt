@@ -25,11 +25,23 @@ import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.sense.base.AnchorUpdate
+import com.pico.spatial.sense.base.SemanticLabelType
+import com.pico.spatial.sense.base.TrackingState
+import com.pico.spatial.sense.plane.PlaneAnchor
+import com.pico.spatial.sense.plane.PlaneOrientation
+import com.pico.spatial.sense.plane.PlaneTrackingManager
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.tracepaper.model.GridMode
 import com.pico.tracepaper.model.TraceUiState
+import com.pico.tracepaper.platform.ImagePickerBridge
 import com.pico.tracepaper.state.TraceStateStore
+import kotlinx.coroutines.CancellationException
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 const val DESK_PROJECTION_STAGE_ID = "DeskProjectionStage"
 
@@ -39,7 +51,14 @@ fun DeskProjectionStage() {
     val holder = remember { ProjectionEntityHolder() }
 
     DisposableEffect(holder) {
+        holder.startPlaneTracking()
         onDispose { holder.close() }
+    }
+
+    LaunchedEffect(state.resnapCounter) {
+        if (state.resnapCounter > 0) {
+            holder.resnapToBestDesk()
+        }
     }
 
     LaunchedEffect(
@@ -47,6 +66,9 @@ fun DeskProjectionStage() {
         state.opacity,
         state.showPaperFrame,
         state.gridMode,
+        state.autoSnapDesk,
+        state.deskOffsetX,
+        state.deskOffsetZ,
         state.stageWidthMeters,
         state.stageDistance,
         state.stageHeight,
@@ -74,6 +96,98 @@ private class ProjectionEntityHolder : AutoCloseable {
     private var lastHeight: Float = -1f
     private var closed = false
 
+    // Detected real-world plane anchors (for automatic desk snapping)
+    private val anchors = LinkedHashMap<UUID, PlaneAnchor>()
+    private var activeDeskAnchorId: UUID? = null
+    private var trackingSubscription: AutoCloseable? = null
+    private var trackingStarted = false
+
+    fun startPlaneTracking() {
+        if (!ImagePickerBridge.hasSpatialDataPermission()) {
+            TraceStateStore.setDeskSnapState(false, "无空间权限", 0)
+            return
+        }
+        runCatching {
+            val sub = PlaneTrackingManager.subscribeAnchorUpdate { update ->
+                if (closed) return@subscribeAnchorUpdate
+                val anchor = update.anchor
+                when (update.event) {
+                    AnchorUpdate.Event.ADDED,
+                    AnchorUpdate.Event.UPDATED -> {
+                        if (isCandidateDesk(anchor)) {
+                            synchronized(anchors) {
+                                anchors[anchor.anchorUUID] = anchor
+                            }
+                            if (activeDeskAnchorId == null || activeDeskAnchorId == anchor.anchorUUID) {
+                                resnapToBestDesk()
+                            } else {
+                                reportTableCount()
+                            }
+                        }
+                    }
+                    AnchorUpdate.Event.REMOVED -> {
+                        val removed = synchronized(anchors) {
+                            anchors.remove(anchor.anchorUUID) != null
+                        }
+                        if (removed && activeDeskAnchorId == anchor.anchorUUID) {
+                            activeDeskAnchorId = null
+                            resnapToBestDesk()
+                        } else if (removed) {
+                            reportTableCount()
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            trackingSubscription = AutoCloseable { runCatching { sub.cancel() } }
+            PlaneTrackingManager.start()
+            trackingStarted = true
+            TraceStateStore.setDeskSnapState(false, "扫描桌面中", 0)
+        }.onFailure { err ->
+            if (err !is CancellationException) {
+                TraceStateStore.setDeskSnapState(false, "平面检测不可用", 0)
+            }
+        }
+    }
+
+    private fun isCandidateDesk(anchor: PlaneAnchor): Boolean {
+        val isTable = anchor.semantics == SemanticLabelType.TABLE
+        val isHorizontalUp = anchor.planeOrientation == PlaneOrientation.HORIZONTAL_UPWARD
+        val area = anchor.boundingBoxSize.x * anchor.boundingBoxSize.y
+        return isTable || (isHorizontalUp && area >= 0.14f)
+    }
+
+    fun resnapToBestDesk() {
+        val snapshot = synchronized(anchors) { anchors.values.toList() }
+        if (snapshot.isEmpty()) {
+            activeDeskAnchorId = null
+            if (TraceStateStore.state.value.autoSnapDesk) {
+                TraceStateStore.setDeskSnapState(false, "扫描桌面中", 0)
+            }
+            return
+        }
+
+        // Prioritize semantic TABLE planes first; tie-break by closest horizontal distance to origin
+        val best = snapshot.sortedWith(
+            compareByDescending<PlaneAnchor> { it.semantics == SemanticLabelType.TABLE }
+                .thenBy { horizontalDist(it.transform.position) },
+        ).first()
+
+        activeDeskAnchorId = best.anchorUUID
+        val label = if (best.semantics == SemanticLabelType.TABLE) "已吸附桌面" else "已吸附水平面"
+        TraceStateStore.setDeskSnapState(true, label, snapshot.size)
+        update(TraceStateStore.state.value)
+    }
+
+    private fun reportTableCount() {
+        val count = synchronized(anchors) { anchors.size }
+        val snapped = activeDeskAnchorId != null
+        val cur = TraceStateStore.state.value.deskSnapStatus
+        TraceStateStore.setDeskSnapState(snapped, if (snapped) cur else "扫描桌面中", count)
+    }
+
+    private fun horizontalDist(v: Vector3): Float = sqrt(v.x * v.x + v.z * v.z)
+
     fun update(state: TraceUiState) {
         if (closed) return
 
@@ -83,7 +197,7 @@ private class ProjectionEntityHolder : AutoCloseable {
         val heightM = (widthM / aspect).coerceIn(0.12f, 1.20f)
 
         // Update mesh only when physical dimensions change
-        if (kotlin.math.abs(widthM - lastWidth) > 0.002f || kotlin.math.abs(heightM - lastHeight) > 0.002f) {
+        if (abs(widthM - lastWidth) > 0.002f || abs(heightM - lastHeight) > 0.002f) {
             val mesh = MeshResource.createPlane(widthM, heightM)
             currentMesh = mesh
             lastWidth = widthM
@@ -120,23 +234,47 @@ private class ProjectionEntityHolder : AutoCloseable {
             planeEntity.components.set(ModelComponent(mesh, mat))
         }
 
-        // Place in front of user (-Z) at desk height
         val transform = planeEntity.components[TransformComponent::class.java] ?: TransformComponent()
-        transform.setPosition(
-            Vector3(
-                0f,
-                state.stageHeight,
-                -state.stageDistance,
-            ),
-        )
-        // Tilt 90° lays the vertical plane flat onto a horizontal desk surface
-        transform.setQuaternion(
-            EulerAngles(
-                pitch = -state.stageTiltDeg,
+        val snappedAnchor = if (state.autoSnapDesk) {
+            activeDeskAnchorId?.let { id -> synchronized(anchors) { anchors[id] } }
+        } else {
+            null
+        }
+
+        if (snappedAnchor != null) {
+            // Snap flat onto detected tabletop with +4 mm hover to avoid Z-fighting
+            val localAnchorPos = root.convertPositionFrom(snappedAnchor.transform.position, null)
+            transform.setPosition(
+                Vector3(
+                    localAnchorPos.x + state.deskOffsetX,
+                    localAnchorPos.y + 0.004f,
+                    localAnchorPos.z + state.deskOffsetZ,
+                ),
+            )
+            // Lay the vertical plane flat facing upward (+Y) and apply user roll/yaw adjustment
+            val flatQuat = EulerAngles(
+                pitch = -90f,
                 yaw = state.stageYawDeg,
                 roll = state.stageRollDeg,
-            ).toQuat(),
-        )
+            ).toQuat()
+            transform.setQuaternion(flatQuat)
+        } else {
+            // Manual floating placement fallback
+            transform.setPosition(
+                Vector3(
+                    state.deskOffsetX,
+                    state.stageHeight,
+                    -state.stageDistance + state.deskOffsetZ,
+                ),
+            )
+            transform.setQuaternion(
+                EulerAngles(
+                    pitch = -state.stageTiltDeg,
+                    yaw = state.stageYawDeg,
+                    roll = state.stageRollDeg,
+                ).toQuat(),
+            )
+        }
         planeEntity.components.set(transform)
     }
 
@@ -171,16 +309,12 @@ private class ProjectionEntityHolder : AutoCloseable {
             }
             val len = minOf(w, h) * 0.07f
             val pad = framePaint.strokeWidth
-            // Top-left
             c.drawLine(pad, pad, pad + len, pad, framePaint)
             c.drawLine(pad, pad, pad, pad + len, framePaint)
-            // Top-right
             c.drawLine(w - pad, pad, w - pad - len, pad, framePaint)
             c.drawLine(w - pad, pad, w - pad, pad + len, framePaint)
-            // Bottom-left
             c.drawLine(pad, h - pad, pad + len, h - pad, framePaint)
             c.drawLine(pad, h - pad, pad, h - pad - len, framePaint)
-            // Bottom-right
             c.drawLine(w - pad, h - pad, w - pad - len, h - pad, framePaint)
             c.drawLine(w - pad, h - pad, w - pad, h - pad - len, framePaint)
         }
@@ -189,6 +323,18 @@ private class ProjectionEntityHolder : AutoCloseable {
 
     override fun close() {
         closed = true
+        runCatching { trackingSubscription?.close() }
+        trackingSubscription = null
+        if (trackingStarted) {
+            runCatching {
+                if (PlaneTrackingManager.state == TrackingState.RUNNING) {
+                    PlaneTrackingManager.stop()
+                }
+            }
+            trackingStarted = false
+        }
+        synchronized(anchors) { anchors.clear() }
+        activeDeskAnchorId = null
         currentTexture = null
         currentMaterial = null
         currentMesh = null

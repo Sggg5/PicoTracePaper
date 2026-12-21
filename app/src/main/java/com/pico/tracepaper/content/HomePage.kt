@@ -66,9 +66,16 @@ fun HomePage() {
                 navigator.closeStage()
                 TraceStateStore.setStageOpen(false)
             } else {
-                val res = navigator.openStage(DESK_PROJECTION_STAGE_ID, StageStyle.Mixed)
-                if (res is OpenStageResult.Allowed) {
-                    TraceStateStore.setStageOpen(true)
+                ImagePickerBridge.requestSpatialDataPermission { granted ->
+                    coroutineScope.launch {
+                        val res = navigator.openStage(DESK_PROJECTION_STAGE_ID, StageStyle.Mixed)
+                        if (res is OpenStageResult.Allowed) {
+                            TraceStateStore.setStageOpen(true)
+                            if (!granted) {
+                                TraceStateStore.setDeskSnapState(false, "无空间权限", 0)
+                            }
+                        }
+                    }
                 }
             }
         }

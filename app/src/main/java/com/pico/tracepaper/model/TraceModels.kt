@@ -126,8 +126,15 @@ data class TraceUiState(
     val isPanelExpanded: Boolean = true,
     val activeTab: InspectorTab = InspectorTab.IMAGE,
 
-    // 3D Mixed MR Stage projection
+    // 3D Mixed MR Stage projection & automatic desk snapping
     val isStageOpen: Boolean = false,
+    val autoSnapDesk: Boolean = true,
+    val isDeskSnapped: Boolean = false,
+    val deskSnapStatus: String = "未开启",
+    val detectedTableCount: Int = 0,
+    val deskOffsetX: Float = 0f,
+    val deskOffsetZ: Float = 0f,
+    val resnapCounter: Int = 0,
     val stageDistance: Float = 0.52f,
     val stageHeight: Float = -0.22f,
     val stageWidthMeters: Float = 0.297f,

@@ -313,7 +313,45 @@ object TraceStateStore {
     fun togglePanelExpanded() = _state.update { it.copy(isPanelExpanded = !it.isPanelExpanded) }
     fun setActiveTab(tab: InspectorTab) = _state.update { it.copy(activeTab = tab, isPanelExpanded = true) }
 
-    fun setStageOpen(open: Boolean) = _state.update { it.copy(isStageOpen = open) }
+    fun setStageOpen(open: Boolean) = _state.update {
+        it.copy(
+            isStageOpen = open,
+            isDeskSnapped = if (!open) false else it.isDeskSnapped,
+            deskSnapStatus = if (open) {
+                if (it.autoSnapDesk) "扫描桌面中" else "手动模式"
+            } else {
+                "未开启"
+            },
+        )
+    }
+
+    fun setAutoSnapDesk(enabled: Boolean) = _state.update {
+        it.copy(
+            autoSnapDesk = enabled,
+            deskSnapStatus = if (!enabled) "手动模式" else if (it.isDeskSnapped) "已吸附桌面" else "扫描桌面中",
+        )
+    }
+
+    fun setDeskSnapState(snapped: Boolean, status: String, tableCount: Int) = _state.update {
+        it.copy(
+            isDeskSnapped = snapped,
+            deskSnapStatus = status,
+            detectedTableCount = tableCount,
+        )
+    }
+
+    fun triggerResnapDesk() = _state.update {
+        it.copy(
+            autoSnapDesk = true,
+            deskOffsetX = 0f,
+            deskOffsetZ = 0f,
+            resnapCounter = it.resnapCounter + 1,
+        )
+    }
+
+    fun setDeskOffsetX(m: Float) = _state.update { it.copy(deskOffsetX = m.coerceIn(-0.45f, 0.45f)) }
+    fun setDeskOffsetZ(m: Float) = _state.update { it.copy(deskOffsetZ = m.coerceIn(-0.45f, 0.45f)) }
+
     fun setStageDistance(m: Float) = _state.update { it.copy(stageDistance = m.coerceIn(0.30f, 1.60f)) }
     fun setStageHeight(m: Float) = _state.update { it.copy(stageHeight = m.coerceIn(-0.70f, 0.50f)) }
     fun setStageWidthMeters(m: Float) = _state.update { it.copy(stageWidthMeters = m.coerceIn(0.12f, 0.90f)) }
@@ -323,12 +361,15 @@ object TraceStateStore {
     fun toggleStageLocked() = _state.update { it.copy(stageLocked = !it.stageLocked) }
     fun resetStagePose() = _state.update {
         it.copy(
+            deskOffsetX = 0f,
+            deskOffsetZ = 0f,
             stageDistance = 0.52f,
             stageHeight = -0.22f,
             stageWidthMeters = 0.297f,
             stageTiltDeg = 90f,
             stageYawDeg = 0f,
             stageRollDeg = 0f,
+            resnapCounter = it.resnapCounter + 1,
         )
     }
 

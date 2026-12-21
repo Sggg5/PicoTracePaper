@@ -20,4 +20,13 @@ class LaunchActivity : SpatialLaunchActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         ImagePickerBridge.handleResult(requestCode, resultCode, data)
     }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        ImagePickerBridge.handlePermissionResult(requestCode, grantResults)
+    }
 }
