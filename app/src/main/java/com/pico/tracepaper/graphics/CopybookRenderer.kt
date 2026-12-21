@@ -1,5 +1,6 @@
 package com.pico.tracepaper.graphics
 
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +13,25 @@ import com.pico.tracepaper.model.CopybookRenderMode
 import com.pico.tracepaper.model.CopybookStyle
 
 object CopybookRenderer {
+    @Volatile
+    private var brushKaiTypeface: Typeface? = null
+
+    @Volatile
+    private var runningScriptTypeface: Typeface? = null
+
+    fun initFonts(assets: AssetManager) {
+        if (brushKaiTypeface == null) {
+            brushKaiTypeface = runCatching {
+                Typeface.createFromAsset(assets, "fonts/MaShanZheng-Regular.ttf")
+            }.getOrNull()
+        }
+        if (runningScriptTypeface == null) {
+            runningScriptTypeface = runCatching {
+                Typeface.createFromAsset(assets, "fonts/ZhiMangXing-Regular.ttf")
+            }.getOrNull()
+        }
+    }
+
     val presets: List<CopybookPreset> = listOf(
         CopybookPreset("yong", "永字八法", "单字满版", "永"),
         CopybookPreset("jingyesi", "静夜思", "古诗", "床前明月光，疑是地上霜。举头望明月，低头思故乡。"),
@@ -75,10 +95,10 @@ object CopybookRenderer {
         }
 
         val typeface = when (fontStyle) {
-            CopybookStyle.STANDARD -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            CopybookStyle.BRUSH_KAI -> brushKaiTypeface ?: Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+            CopybookStyle.RUNNING_SCRIPT -> runningScriptTypeface ?: Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             CopybookStyle.SERIF -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-            CopybookStyle.BOLD -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            CopybookStyle.ITALIC -> Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            CopybookStyle.STANDARD -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
 
         val charPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -102,15 +122,14 @@ object CopybookRenderer {
         val fontMetrics = charPaint.fontMetrics
         val baselineOffset = -(fontMetrics.ascent + fontMetrics.descent) * 0.5f
 
-        // Title bar at top (subtle)
+        // Subtle top label
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(180, Color.red(gridColor), Color.green(gridColor), Color.blue(gridColor))
             textSize = 26f
             textAlign = Paint.Align.LEFT
-            this.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            this.typeface = typeface
         }
-        val modeTag = if (renderMode == CopybookRenderMode.OUTLINE) "空心描红" else "淡色描红"
-        canvas.drawText("灵绘字帖 · ${fontStyle.label} · $modeTag", paddingX, 54f, titlePaint)
+        canvas.drawText(fontStyle.label, paddingX, 54f, titlePaint)
 
         // Draw cells and characters
         for (r in 0 until rows) {

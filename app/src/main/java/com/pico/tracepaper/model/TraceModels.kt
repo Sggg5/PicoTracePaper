@@ -48,10 +48,10 @@ enum class CopybookGridType(val label: String) {
 }
 
 enum class CopybookStyle(val label: String) {
-    STANDARD("标准楷"),
-    SERIF("宋体衬线"),
-    BOLD("粗体描红"),
-    ITALIC("斜体硬笔"),
+    BRUSH_KAI("毛笔楷书"),
+    RUNNING_SCRIPT("志莽行书"),
+    SERIF("宋体"),
+    STANDARD("黑体"),
 }
 
 enum class CopybookRenderMode(val label: String) {
@@ -95,7 +95,7 @@ data class TraceUiState(
     val copybookPresetId: String = "jingyesi",
     val copybookText: String = "床前明月光，疑是地上霜。举头望明月，低头思故乡。",
     val copybookGridType: CopybookGridType = CopybookGridType.MI,
-    val copybookStyle: CopybookStyle = CopybookStyle.SERIF,
+    val copybookStyle: CopybookStyle = CopybookStyle.BRUSH_KAI,
     val copybookRenderMode: CopybookRenderMode = CopybookRenderMode.OUTLINE,
     val copybookColumns: Int = 5,
     val copybookShowGrid: Boolean = true,

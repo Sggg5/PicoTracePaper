@@ -37,6 +37,8 @@ import com.pico.spatial.ui.design.Slider
 import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.ToggleButton
+import com.pico.spatial.ui.foundation.material.backgroundMaterial
+import com.pico.spatial.ui.platform.Material
 import com.pico.tracepaper.graphics.CopybookRenderer
 import com.pico.tracepaper.graphics.TraceTemplates
 import com.pico.tracepaper.model.CopybookGridType
@@ -51,13 +53,12 @@ import com.pico.tracepaper.model.TraceUiState
 import com.pico.tracepaper.state.TraceStateStore
 import kotlin.math.roundToInt
 
-private val DockBg = Color(0xD90B1220)
-private val CardBg = Color(0x661E293B)
-private val BorderSoft = Color(0x4464748B)
-private val AccentCyan = Color(0xFF00E5FF)
+private val AccentCyan = Color(0xFF38BDF8)
 private val AccentEmerald = Color(0xFF34D399)
+private val AccentCoral = Color(0xFFF87171)
+private val SubtleStroke = Color(0x33FFFFFF)
 private val TextPrimary = Color(0xFFF8FAFC)
-private val TextSecondary = Color(0xFF94A3B8)
+private val TextSecondary = Color(0xB8E2E8F0)
 
 @Composable
 fun TopActionBar(
@@ -69,10 +70,10 @@ fun TopActionBar(
     if (state.isLocked) {
         Row(
             modifier = modifier
-                .background(Color(0xB8064E3B), RoundedCornerShape(999.dp))
-                .border(1.dp, AccentEmerald.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
+                .clip(RoundedCornerShape(999.dp))
+                .backgroundMaterial(enable = true, style = Material.Regular)
                 .clickable { TraceStateStore.toggleLocked() }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -82,7 +83,7 @@ fun TopActionBar(
                     .background(AccentEmerald, CircleShape),
             )
             Text(
-                text = "已锁定 · 点击解锁",
+                text = "解锁",
                 color = TextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -93,21 +94,20 @@ fun TopActionBar(
 
     Row(
         modifier = modifier
-            .background(DockBg, RoundedCornerShape(999.dp))
-            .border(1.dp, BorderSoft, RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .backgroundMaterial(enable = true, style = Material.Regular)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Brand pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(10.dp)
+                    .size(9.dp)
                     .background(AccentCyan, CircleShape),
             )
             Text(
@@ -118,38 +118,35 @@ fun TopActionBar(
             )
         }
 
-        PillButton(text = "导入图片", onClick = onPickImage)
+        ToggleButton(
+            checked = false,
+            onCheckedChange = { onPickImage() },
+        ) { Text("导入", fontSize = 12.sp) }
 
-        PillButton(
-            text = "字帖描红",
-            active = state.isCopybookMode,
-            accentColor = Color(0xFFF87171),
-            onClick = { TraceStateStore.activateCopybook() },
-        )
+        ToggleButton(
+            checked = state.isCopybookMode,
+            onCheckedChange = { TraceStateStore.activateCopybook() },
+        ) { Text("字帖", fontSize = 12.sp) }
 
-        PillButton(
-            text = if (state.isGhostMode) "显示边框" else "纯净透视",
-            active = state.isGhostMode,
-            onClick = { TraceStateStore.toggleGhostMode() },
-        )
+        ToggleButton(
+            checked = state.isGhostMode,
+            onCheckedChange = { TraceStateStore.toggleGhostMode() },
+        ) { Text("纯净", fontSize = 12.sp) }
 
-        PillButton(
-            text = if (state.isStageOpen) "退出桌面投影" else "3D 桌面投影",
-            active = state.isStageOpen,
-            accentColor = AccentCyan,
-            onClick = onToggleStage,
-        )
+        ToggleButton(
+            checked = state.isStageOpen,
+            onCheckedChange = { onToggleStage() },
+        ) { Text("桌面投影", fontSize = 12.sp) }
 
-        PillButton(
-            text = "锁定描图",
-            onClick = { TraceStateStore.toggleLocked() },
-        )
+        ToggleButton(
+            checked = false,
+            onCheckedChange = { TraceStateStore.toggleLocked() },
+        ) { Text("锁定", fontSize = 12.sp) }
 
-        PillButton(
-            text = if (state.isPanelExpanded) "收起工具" else "展开工具",
-            active = state.isPanelExpanded,
-            onClick = { TraceStateStore.togglePanelExpanded() },
-        )
+        ToggleButton(
+            checked = state.isPanelExpanded,
+            onCheckedChange = { TraceStateStore.togglePanelExpanded() },
+        ) { Text(if (state.isPanelExpanded) "收起" else "展开", fontSize = 12.sp) }
     }
 }
 
@@ -162,15 +159,19 @@ fun InspectorPanel(
 ) {
     Column(
         modifier = modifier
-            .width(380.dp)
-            .background(DockBg, RoundedCornerShape(22.dp))
-            .border(1.dp, BorderSoft, RoundedCornerShape(22.dp))
+            .width(388.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .backgroundMaterial(enable = true, style = Material.Regular)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Tab selector
+        // Native-feeling segmented tab bar
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .backgroundMaterial(enable = true, style = Material.Thin)
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             InspectorTab.entries.forEach { tab ->
@@ -179,19 +180,14 @@ fun InspectorPanel(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) AccentCyan.copy(alpha = 0.22f) else Color.Transparent)
-                        .border(
-                            1.dp,
-                            if (selected) AccentCyan else Color.Transparent,
-                            RoundedCornerShape(10.dp),
-                        )
+                        .background(if (selected) Color(0x38FFFFFF) else Color.Transparent)
                         .clickable { TraceStateStore.setActiveTab(tab) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = tab.label,
-                        color = if (selected) AccentCyan else TextSecondary,
+                        color = if (selected) TextPrimary else TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -202,7 +198,7 @@ fun InspectorPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(480.dp)
+                .height(488.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -222,16 +218,16 @@ private fun ImageTabContent(
     state: TraceUiState,
     onPickImage: () -> Unit,
 ) {
-    SectionCard("本地图片") {
+    GlassSection("本地图片") {
         Button(
             onClick = onPickImage,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(text = "从相册 / 文件导入图片")
+            Text(text = "导入图片")
         }
         state.customImageName?.let { name ->
             Text(
-                text = "当前图片：$name",
+                text = name,
                 color = AccentCyan,
                 fontSize = 11.sp,
             )
@@ -239,13 +235,13 @@ private fun ImageTabContent(
         state.errorMessage?.let { err ->
             Text(
                 text = err,
-                color = Color(0xFFFCA5A5),
+                color = AccentCoral,
                 fontSize = 11.sp,
             )
         }
     }
 
-    SectionCard("内置线稿模板") {
+    GlassSection("线稿图库") {
         val rows = TraceTemplates.all.chunked(2)
         rows.forEach { pair ->
             Row(
@@ -253,32 +249,13 @@ private fun ImageTabContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 pair.forEach { tpl ->
-                    val selected = state.selectedTemplateId == tpl.id
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) AccentCyan.copy(alpha = 0.2f) else Color(0x550F172A))
-                            .border(
-                                1.dp,
-                                if (selected) AccentCyan else BorderSoft,
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable { TraceStateStore.selectTemplate(tpl.id) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    val selected = !state.isCopybookMode && state.selectedTemplateId == tpl.id
+                    ToggleButton(
+                        checked = selected,
+                        onCheckedChange = { TraceStateStore.selectTemplate(tpl.id) },
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            text = tpl.name,
-                            color = if (selected) TextPrimary else Color(0xFFE2E8F0),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = tpl.category,
-                            color = if (selected) AccentCyan else TextSecondary,
-                            fontSize = 11.sp,
-                        )
+                        Text(tpl.name, fontSize = 12.sp)
                     }
                 }
                 if (pair.size == 1) {
@@ -287,33 +264,25 @@ private fun ImageTabContent(
             }
         }
     }
-
-    SectionCard("描图提示") {
-        Text(
-            text = "1. 将头显对准真实纸张，把画框对齐纸角\n2. 建议开启「线稿 + 透明底」仅保留轮廓\n3. 点击右上角「锁定描图」防止误触\n4. 需平铺桌面？切换「桌面投影」进入 MR",
-            color = TextSecondary,
-            fontSize = 11.sp,
-            lineHeight = 17.sp,
-        )
-    }
 }
 
 @Composable
 private fun CopybookTabContent(state: TraceUiState) {
     var draftText by remember(state.copybookText) { mutableStateOf(state.copybookText) }
 
-    SectionCard("自定义练字内容") {
+    GlassSection("文字内容") {
         BasicTextField(
             value = draftText,
             onValueChange = { draftText = it },
-            textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp, lineHeight = 19.sp),
+            textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp),
             cursorBrush = SolidColor(AccentCyan),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .background(Color(0x880F172A), RoundedCornerShape(10.dp))
-                .border(1.dp, BorderSoft, RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x28000000))
+                .border(1.dp, SubtleStroke, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -325,16 +294,16 @@ private fun CopybookTabContent(state: TraceUiState) {
             ) {
                 Text("生成字帖", fontSize = 12.sp)
             }
-            SmallChip("清空") { draftText = "" }
+            ToggleButton(
+                checked = false,
+                onCheckedChange = { draftText = "" },
+            ) {
+                Text("清空", fontSize = 12.sp)
+            }
         }
-        Text(
-            text = "提示：输入单个汉字（如「永」）将自动填满整页练习。",
-            color = TextSecondary,
-            fontSize = 10.sp,
-        )
     }
 
-    SectionCard("内置字帖范本") {
+    GlassSection("范本") {
         val rows = CopybookRenderer.presets.chunked(2)
         rows.forEach { pair ->
             Row(
@@ -343,31 +312,12 @@ private fun CopybookTabContent(state: TraceUiState) {
             ) {
                 pair.forEach { preset ->
                     val selected = state.isCopybookMode && state.copybookPresetId == preset.id
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) Color(0x33F87171) else Color(0x550F172A))
-                            .border(
-                                1.dp,
-                                if (selected) Color(0xFFF87171) else BorderSoft,
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable { TraceStateStore.selectCopybookPreset(preset.id) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ToggleButton(
+                        checked = selected,
+                        onCheckedChange = { TraceStateStore.selectCopybookPreset(preset.id) },
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            text = preset.title,
-                            color = if (selected) TextPrimary else Color(0xFFE2E8F0),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = preset.category,
-                            color = if (selected) Color(0xFFFCA5A5) else TextSecondary,
-                            fontSize = 10.sp,
-                        )
+                        Text(preset.title, fontSize = 12.sp)
                     }
                 }
                 if (pair.size == 1) {
@@ -377,7 +327,7 @@ private fun CopybookTabContent(state: TraceUiState) {
         }
     }
 
-    SectionCard("描红样式与字体") {
+    GlassSection("字体与描红") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -388,7 +338,7 @@ private fun CopybookTabContent(state: TraceUiState) {
                     onCheckedChange = { if (it) TraceStateStore.setCopybookRenderMode(mode) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(mode.label, fontSize = 11.sp)
+                    Text(mode.label, fontSize = 12.sp)
                 }
             }
         }
@@ -402,7 +352,7 @@ private fun CopybookTabContent(state: TraceUiState) {
                     onCheckedChange = { if (it) TraceStateStore.setCopybookStyle(s) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(s.label, fontSize = 11.sp)
+                    Text(s.label, fontSize = 12.sp)
                 }
             }
         }
@@ -416,23 +366,15 @@ private fun CopybookTabContent(state: TraceUiState) {
                     onCheckedChange = { if (it) TraceStateStore.setCopybookStyle(s) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(s.label, fontSize = 11.sp)
+                    Text(s.label, fontSize = 12.sp)
                 }
             }
         }
     }
 
-    SectionCard("字格与排版") {
-        LabeledSwitch(
-            label = "显示练字格线",
-            checked = state.copybookShowGrid,
-            onCheckedChange = { TraceStateStore.setCopybookShowGrid(it) },
-        )
-        LabeledSwitch(
-            label = "传统朱红格（关闭为荧光青）",
-            checked = state.copybookGridColorRed,
-            onCheckedChange = { TraceStateStore.setCopybookGridColorRed(it) },
-        )
+    GlassSection("字格") {
+        LabeledSwitch("显示格线", state.copybookShowGrid) { TraceStateStore.setCopybookShowGrid(it) }
+        LabeledSwitch("朱红格线", state.copybookGridColorRed) { TraceStateStore.setCopybookGridColorRed(it) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -442,9 +384,7 @@ private fun CopybookTabContent(state: TraceUiState) {
                     checked = state.copybookGridType == g,
                     onCheckedChange = { if (it) TraceStateStore.setCopybookGridType(g) },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(g.label, fontSize = 11.sp)
-                }
+                ) { Text(g.label, fontSize = 11.sp) }
             }
         }
         Row(
@@ -456,14 +396,12 @@ private fun CopybookTabContent(state: TraceUiState) {
                     checked = state.copybookGridType == g,
                     onCheckedChange = { if (it) TraceStateStore.setCopybookGridType(g) },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(g.label, fontSize = 11.sp)
-                }
+                ) { Text(g.label, fontSize = 11.sp) }
             }
         }
         LabeledSlider(
             label = "每行字数",
-            valueText = "${state.copybookColumns} 字/行",
+            valueText = "${state.copybookColumns}",
             value = state.copybookColumns.toFloat(),
             range = 3f..10f,
             onValueChange = { TraceStateStore.setCopybookColumns(it.roundToInt()) },
@@ -473,7 +411,7 @@ private fun CopybookTabContent(state: TraceUiState) {
 
 @Composable
 private fun FilterTabContent(state: TraceUiState) {
-    SectionCard("渲染模式") {
+    GlassSection("模式") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -483,9 +421,7 @@ private fun FilterTabContent(state: TraceUiState) {
                     checked = state.filterMode == mode,
                     onCheckedChange = { if (it) TraceStateStore.setFilterMode(mode) },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(mode.label, fontSize = 12.sp)
-                }
+                ) { Text(mode.label, fontSize = 12.sp) }
             }
         }
         Row(
@@ -497,23 +433,17 @@ private fun FilterTabContent(state: TraceUiState) {
                     checked = state.filterMode == mode,
                     onCheckedChange = { if (it) TraceStateStore.setFilterMode(mode) },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(mode.label, fontSize = 12.sp)
-                }
+                ) { Text(mode.label, fontSize = 12.sp) }
             }
             Spacer(modifier = Modifier.weight(1f))
         }
     }
 
-    SectionCard("参数调节") {
-        LabeledSwitch(
-            label = "白色背景透明（仅保留线条）",
-            checked = state.transparentWhite,
-            onCheckedChange = { TraceStateStore.setTransparentWhite(it) },
-        )
+    GlassSection("调节") {
+        LabeledSwitch("透明白底", state.transparentWhite) { TraceStateStore.setTransparentWhite(it) }
         if (state.filterMode == TraceFilterMode.LINE_ART || state.filterMode == TraceFilterMode.INK_BW) {
             LabeledSlider(
-                label = if (state.filterMode == TraceFilterMode.LINE_ART) "线条阈值" else "二值阈值",
+                label = "阈值",
                 valueText = "${(state.edgeThreshold * 100).roundToInt()}%",
                 value = state.edgeThreshold,
                 range = 0.05f..0.70f,
@@ -529,7 +459,7 @@ private fun FilterTabContent(state: TraceUiState) {
         )
     }
 
-    SectionCard("线条颜色") {
+    GlassSection("线条色") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -546,17 +476,17 @@ private fun FilterTabContent(state: TraceUiState) {
                             .size(28.dp)
                             .clip(CircleShape)
                             .background(
-                                if (tint == LineTint.ORIGINAL) Color(0xFF334155) else Color(tint.argb),
+                                if (tint == LineTint.ORIGINAL) Color(0xFF475569) else Color(tint.argb),
                             )
                             .border(
                                 if (selected) 2.5.dp else 1.dp,
-                                if (selected) AccentCyan else BorderSoft,
+                                if (selected) AccentCyan else SubtleStroke,
                                 CircleShape,
                             ),
                     )
                     Text(
                         text = tint.label,
-                        color = if (selected) AccentCyan else TextSecondary,
+                        color = if (selected) TextPrimary else TextSecondary,
                         fontSize = 10.sp,
                     )
                 }
@@ -567,7 +497,7 @@ private fun FilterTabContent(state: TraceUiState) {
 
 @Composable
 private fun LayoutTabContent(state: TraceUiState) {
-    SectionCard("透明度与变换") {
+    GlassSection("变换") {
         LabeledSlider(
             label = "透明度",
             valueText = "${(state.opacity * 100).roundToInt()}%",
@@ -593,34 +523,22 @@ private fun LayoutTabContent(state: TraceUiState) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SmallChip("-1°") { TraceStateStore.nudgeRotation(-1f) }
-            SmallChip("+1°") { TraceStateStore.nudgeRotation(1f) }
-            SmallChip("90°") { TraceStateStore.nudgeRotation(90f) }
-            SmallChip("重置") { TraceStateStore.resetTransform() }
+            ToggleButton(checked = false, onCheckedChange = { TraceStateStore.nudgeRotation(-1f) }, modifier = Modifier.weight(1f)) { Text("-1°", fontSize = 11.sp) }
+            ToggleButton(checked = false, onCheckedChange = { TraceStateStore.nudgeRotation(1f) }, modifier = Modifier.weight(1f)) { Text("+1°", fontSize = 11.sp) }
+            ToggleButton(checked = false, onCheckedChange = { TraceStateStore.nudgeRotation(90f) }, modifier = Modifier.weight(1f)) { Text("90°", fontSize = 11.sp) }
+            ToggleButton(checked = false, onCheckedChange = { TraceStateStore.resetTransform() }, modifier = Modifier.weight(1f)) { Text("重置", fontSize = 11.sp) }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ToggleButton(
-                checked = state.mirrorH,
-                onCheckedChange = { TraceStateStore.toggleMirrorH() },
-                modifier = Modifier.weight(1f),
-            ) { Text("水平翻转", fontSize = 12.sp) }
-            ToggleButton(
-                checked = state.mirrorV,
-                onCheckedChange = { TraceStateStore.toggleMirrorV() },
-                modifier = Modifier.weight(1f),
-            ) { Text("垂直翻转", fontSize = 12.sp) }
+            ToggleButton(checked = state.mirrorH, onCheckedChange = { TraceStateStore.toggleMirrorH() }, modifier = Modifier.weight(1f)) { Text("水平翻转", fontSize = 12.sp) }
+            ToggleButton(checked = state.mirrorV, onCheckedChange = { TraceStateStore.toggleMirrorV() }, modifier = Modifier.weight(1f)) { Text("垂直翻转", fontSize = 12.sp) }
         }
     }
 
-    SectionCard("纸张与参考网格") {
-        LabeledSwitch(
-            label = "显示纸张对齐角标",
-            checked = state.showPaperFrame,
-            onCheckedChange = { TraceStateStore.setShowPaperFrame(it) },
-        )
+    GlassSection("画幅与网格") {
+        LabeledSwitch("纸张角标", state.showPaperFrame) { TraceStateStore.setShowPaperFrame(it) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -646,7 +564,6 @@ private fun LayoutTabContent(state: TraceUiState) {
             }
             Spacer(modifier = Modifier.weight(1f))
         }
-        Spacer(modifier = Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -667,79 +584,78 @@ private fun StageTabContent(
     state: TraceUiState,
     onToggleStage: () -> Unit,
 ) {
-    SectionCard("MR 3D 桌面投射（Mixed 透视）") {
-        Text(
-            text = "将描图作为真实物理尺寸平面投射到现实空间中，可完全平铺在桌面白纸上或贴合画板倾斜角。",
-            color = TextSecondary,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-        )
+    GlassSection("3D 桌面投射") {
         Button(
             onClick = onToggleStage,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(text = if (state.isStageOpen) "退出 3D 桌面投射" else "开启 3D 桌面投射")
+            Text(text = if (state.isStageOpen) "退出投影" else "开启投影")
         }
-        LabeledSwitch(
-            label = "锁定 3D 投影位置",
-            checked = state.stageLocked,
-            onCheckedChange = { TraceStateStore.toggleStageLocked() },
-        )
+        LabeledSwitch("锁定姿态", state.stageLocked) { TraceStateStore.toggleStageLocked() }
     }
 
-    SectionCard("快捷倾角预设") {
+    GlassSection("倾角") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SmallChip("平铺桌面 90°") { TraceStateStore.setStageTiltDeg(90f) }
-            SmallChip("画板 30°") { TraceStateStore.setStageTiltDeg(30f) }
-            SmallChip("墙面 0°") { TraceStateStore.setStageTiltDeg(0f) }
+            ToggleButton(
+                checked = state.stageTiltDeg >= 85f,
+                onCheckedChange = { TraceStateStore.setStageTiltDeg(90f) },
+                modifier = Modifier.weight(1f),
+            ) { Text("桌面", fontSize = 12.sp) }
+            ToggleButton(
+                checked = state.stageTiltDeg in 20f..40f,
+                onCheckedChange = { TraceStateStore.setStageTiltDeg(30f) },
+                modifier = Modifier.weight(1f),
+            ) { Text("画板", fontSize = 12.sp) }
+            ToggleButton(
+                checked = state.stageTiltDeg <= 5f,
+                onCheckedChange = { TraceStateStore.setStageTiltDeg(0f) },
+                modifier = Modifier.weight(1f),
+            ) { Text("墙面", fontSize = 12.sp) }
         }
     }
 
-    SectionCard("真实尺寸与姿态微调") {
+    GlassSection("位置与尺寸") {
         val disabled = state.stageLocked
-        if (disabled) {
-            Text("当前已锁定投影姿态，关闭锁定后可调整。", color = AccentEmerald, fontSize = 11.sp)
-        }
         LabeledSlider(
-            label = "纸面宽度 (真实米)",
+            label = "宽度",
             valueText = "${(state.stageWidthMeters * 100f).roundToInt()} cm",
             value = state.stageWidthMeters,
             range = 0.12f..0.90f,
             onValueChange = { if (!disabled) TraceStateStore.setStageWidthMeters(it) },
         )
         LabeledSlider(
-            label = "前方距离",
+            label = "距离",
             valueText = String.format("%.2f m", state.stageDistance),
             value = state.stageDistance,
             range = 0.30f..1.60f,
             onValueChange = { if (!disabled) TraceStateStore.setStageDistance(it) },
         )
         LabeledSlider(
-            label = "高度偏移",
+            label = "高度",
             valueText = String.format("%.2f m", state.stageHeight),
             value = state.stageHeight,
             range = -0.70f..0.50f,
             onValueChange = { if (!disabled) TraceStateStore.setStageHeight(it) },
         )
         LabeledSlider(
-            label = "俯仰倾角",
+            label = "倾角",
             valueText = "${state.stageTiltDeg.roundToInt()}°",
             value = state.stageTiltDeg,
             range = 0f..90f,
             onValueChange = { if (!disabled) TraceStateStore.setStageTiltDeg(it) },
         )
         LabeledSlider(
-            label = "水平偏航",
+            label = "偏航",
             valueText = "${state.stageYawDeg.roundToInt()}°",
             value = state.stageYawDeg,
             range = -180f..180f,
             onValueChange = { if (!disabled) TraceStateStore.setStageYawDeg(it) },
         )
         LabeledSlider(
-            label = "平面旋转",
+            label = "旋转",
             valueText = "${state.stageRollDeg.roundToInt()}°",
             value = state.stageRollDeg,
             range = -180f..180f,
@@ -749,21 +665,21 @@ private fun StageTabContent(
             onClick = { if (!disabled) TraceStateStore.resetStagePose() },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("恢复默认 A4 桌面位置")
+            Text("恢复默认")
         }
     }
 }
 
 @Composable
-private fun SectionCard(
+private fun GlassSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CardBg, RoundedCornerShape(14.dp))
-            .border(1.dp, BorderSoft.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .backgroundMaterial(enable = true, style = Material.Thin)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -791,7 +707,7 @@ private fun LabeledSlider(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(text = label, color = TextSecondary, fontSize = 11.sp)
-            Text(text = valueText, color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(text = valueText, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
         Slider(
             value = value,
@@ -813,54 +729,7 @@ private fun LabeledSwitch(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(text = label, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun PillButton(
-    text: String,
-    active: Boolean = false,
-    accentColor: Color = AccentCyan,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (active) accentColor.copy(alpha = 0.24f) else Color(0x551E293B))
-            .border(
-                1.dp,
-                if (active) accentColor else BorderSoft,
-                RoundedCornerShape(999.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = if (active) accentColor else TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-        )
-    }
-}
-
-@Composable
-private fun SmallChip(
-    text: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0x660F172A))
-            .border(1.dp, BorderSoft, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = text, color = TextPrimary, fontSize = 11.sp)
     }
 }
