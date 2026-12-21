@@ -1,0 +1,40 @@
+# Gradle files
+.gradle/
+.kotlin/
+build/
+app/build/
+
+# Local configuration files (SDK path, credentials, VibeLab local cache)
+local.properties
+.vibelab/
+.env
+.env.*
+.pico-env.json
+
+# Log / OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Android Studio / IntelliJ generated files
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+output.json
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Keystore & signing files
+*.jks
+*.keystore
+
+# Google Services
+google-services.json
+
+# Android Profiling
+*.hprof

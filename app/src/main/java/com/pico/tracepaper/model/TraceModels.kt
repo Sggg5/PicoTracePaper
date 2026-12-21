@@ -1,0 +1,138 @@
+package com.pico.tracepaper.model
+
+import android.graphics.Bitmap
+
+enum class TraceFilterMode(val label: String) {
+    ORIGINAL("原图"),
+    LINE_ART("线稿"),
+    INK_BW("二值"),
+    GRAYSCALE("灰度"),
+    INVERT("反色"),
+}
+
+enum class PaperPreset(
+    val label: String,
+    val aspectRatio: Float?,
+    val dimensionText: String,
+) {
+    FREE("自由", null, "自由画幅"),
+    A4_PORTRAIT("A4 竖", 210f / 297f, "210 × 297 mm"),
+    A4_LANDSCAPE("A4 横", 297f / 210f, "297 × 210 mm"),
+    A5_PORTRAIT("A5 竖", 148f / 210f, "148 × 210 mm"),
+    SQUARE("1:1", 1f, "正方形"),
+}
+
+enum class GridMode(val label: String, val divisions: Int) {
+    NONE("无网格", 0),
+    THIRDS("三分法", 3),
+    GRID_4X4("4×4", 4),
+    GRID_8X8("8×8", 8),
+}
+
+enum class LineTint(val label: String, val argb: Int) {
+    ORIGINAL("原色", 0x00000000),
+    BLACK("墨黑", 0xFF111318.toInt()),
+    CHARCOAL("炭灰", 0xFF475569.toInt()),
+    CYAN("荧光青", 0xFF00E5FF.toInt()),
+    VERMILION("暖红", 0xFFFF5252.toInt()),
+    WHITE("纯白", 0xFFFFFFFF.toInt()),
+}
+
+enum class CopybookGridType(val label: String) {
+    NONE("无格"),
+    TIAN("田字格"),
+    MI("米字格"),
+    JIU("九宫格"),
+    HUI("回宫格"),
+    LINED("横线格"),
+}
+
+enum class CopybookStyle(val label: String) {
+    STANDARD("标准楷"),
+    SERIF("宋体衬线"),
+    BOLD("粗体描红"),
+    ITALIC("斜体硬笔"),
+}
+
+enum class CopybookRenderMode(val label: String) {
+    TRACE_SOLID("淡色描红"),
+    OUTLINE("空心轮廓"),
+}
+
+data class CopybookPreset(
+    val id: String,
+    val title: String,
+    val category: String,
+    val text: String,
+)
+
+enum class InspectorTab(val label: String) {
+    IMAGE("图库"),
+    COPYBOOK("字帖"),
+    FILTER("滤镜"),
+    LAYOUT("构图"),
+    STAGE("桌面投影"),
+}
+
+data class TraceTemplate(
+    val id: String,
+    val name: String,
+    val category: String,
+    val width: Int = 900,
+    val height: Int = 900,
+)
+
+data class TraceUiState(
+    val selectedTemplateId: String = "shiba",
+    val customImageName: String? = null,
+    val sourceBitmap: Bitmap? = null,
+    val processedBitmap: Bitmap? = null,
+    val isProcessing: Boolean = false,
+    val errorMessage: String? = null,
+
+    // Copybook (字帖) options
+    val isCopybookMode: Boolean = false,
+    val copybookPresetId: String = "jingyesi",
+    val copybookText: String = "床前明月光，疑是地上霜。举头望明月，低头思故乡。",
+    val copybookGridType: CopybookGridType = CopybookGridType.MI,
+    val copybookStyle: CopybookStyle = CopybookStyle.SERIF,
+    val copybookRenderMode: CopybookRenderMode = CopybookRenderMode.OUTLINE,
+    val copybookColumns: Int = 5,
+    val copybookShowGrid: Boolean = true,
+    val copybookGridColorRed: Boolean = true,
+
+    // Filter options
+    val filterMode: TraceFilterMode = TraceFilterMode.LINE_ART,
+    val edgeThreshold: Float = 0.22f,
+    val contrast: Float = 1.25f,
+    val lineTint: LineTint = LineTint.CYAN,
+    val transparentWhite: Boolean = true,
+
+    // Planar tracing transform
+    val opacity: Float = 0.78f,
+    val scale: Float = 1.0f,
+    val rotationDeg: Float = 0f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val mirrorH: Boolean = false,
+    val mirrorV: Boolean = false,
+
+    // Guides & chrome
+    val gridMode: GridMode = GridMode.THIRDS,
+    val paperPreset: PaperPreset = PaperPreset.A4_PORTRAIT,
+    val showPaperFrame: Boolean = true,
+    val isLocked: Boolean = false,
+    val isGhostMode: Boolean = false,
+    val isPanelExpanded: Boolean = true,
+    val activeTab: InspectorTab = InspectorTab.IMAGE,
+
+    // 3D Mixed MR Stage projection
+    val isStageOpen: Boolean = false,
+    val stageDistance: Float = 0.52f,
+    val stageHeight: Float = -0.22f,
+    val stageWidthMeters: Float = 0.297f,
+    val stageTiltDeg: Float = 90f,
+    val stageYawDeg: Float = 0f,
+    val stageRollDeg: Float = 0f,
+    val stageLocked: Boolean = false,
+)

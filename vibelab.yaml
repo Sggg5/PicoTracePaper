@@ -1,0 +1,16 @@
+# PICO VibeLab 应用配置文件
+# 参考规范: https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/
+app:
+  name: "灵绘描图"
+  description: "基于 PICO Spatial SDK 的 MR 透视描图与字帖临摹应用，支持线稿提取、本地图片导入、田字格/米字格描红与 3D 桌面平铺投射。"
+  category: "tools"
+
+version:
+  name: "1.0.0"
+  notes: "首次发布：支持 MR 透视描图、8 款内置线稿模板、本地图片导入、Sobel 线稿提取滤镜、字帖描红（6 种格型与自定义文字）以及 3D 桌面投射模式。"
+
+build:
+  repo_url: "https://github.com/Sggg5/PicoTracePaper"
+  repo_visibility: public
+  tech_stack: android_spatial
+  ai_tool: "Antigravity"

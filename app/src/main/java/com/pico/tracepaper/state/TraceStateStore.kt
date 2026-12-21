@@ -1,0 +1,343 @@
+package com.pico.tracepaper.state
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.pico.tracepaper.graphics.CopybookRenderer
+import com.pico.tracepaper.graphics.TraceImageProcessor
+import com.pico.tracepaper.graphics.TraceTemplates
+import com.pico.tracepaper.model.CopybookGridType
+import com.pico.tracepaper.model.CopybookRenderMode
+import com.pico.tracepaper.model.CopybookStyle
+import com.pico.tracepaper.model.GridMode
+import com.pico.tracepaper.model.InspectorTab
+import com.pico.tracepaper.model.LineTint
+import com.pico.tracepaper.model.PaperPreset
+import com.pico.tracepaper.model.TraceFilterMode
+import com.pico.tracepaper.model.TraceUiState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+object TraceStateStore {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var processJob: Job? = null
+
+    private val _state = MutableStateFlow(TraceUiState())
+    val state: StateFlow<TraceUiState> = _state.asStateFlow()
+
+    init {
+        selectTemplate("shiba")
+    }
+
+    fun selectTemplate(templateId: String) {
+        scope.launch {
+            _state.update {
+                it.copy(
+                    isCopybookMode = false,
+                    selectedTemplateId = templateId,
+                    customImageName = null,
+                    isProcessing = true,
+                    errorMessage = null,
+                    offsetX = 0f,
+                    offsetY = 0f,
+                    rotationDeg = 0f,
+                    scale = 1f,
+                )
+            }
+            val raw = withContext(Dispatchers.Default) {
+                TraceTemplates.render(templateId)
+            }
+            _state.update { it.copy(sourceBitmap = raw) }
+            reprocess()
+        }
+    }
+
+    fun activateCopybook() {
+        _state.update {
+            it.copy(
+                isCopybookMode = true,
+                selectedTemplateId = "",
+                customImageName = null,
+                paperPreset = PaperPreset.A4_PORTRAIT,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+                offsetX = 0f,
+                offsetY = 0f,
+                rotationDeg = 0f,
+                scale = 1f,
+                activeTab = InspectorTab.COPYBOOK,
+                isPanelExpanded = true,
+            )
+        }
+        renderCopybook()
+    }
+
+    fun selectCopybookPreset(presetId: String) {
+        val preset = CopybookRenderer.presets.find { it.id == presetId } ?: return
+        _state.update {
+            it.copy(
+                isCopybookMode = true,
+                selectedTemplateId = "",
+                customImageName = null,
+                copybookPresetId = preset.id,
+                copybookText = preset.text,
+                paperPreset = PaperPreset.A4_PORTRAIT,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+                offsetX = 0f,
+                offsetY = 0f,
+                rotationDeg = 0f,
+                scale = 1f,
+            )
+        }
+        renderCopybook()
+    }
+
+    fun setCopybookText(text: String) {
+        _state.update {
+            it.copy(
+                isCopybookMode = true,
+                copybookPresetId = "",
+                copybookText = text,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+            )
+        }
+        renderCopybook()
+    }
+
+    fun setCopybookGridType(type: CopybookGridType) {
+        _state.update { it.copy(copybookGridType = type, isCopybookMode = true) }
+        renderCopybook()
+    }
+
+    fun setCopybookStyle(style: CopybookStyle) {
+        _state.update { it.copy(copybookStyle = style, isCopybookMode = true) }
+        renderCopybook()
+    }
+
+    fun setCopybookRenderMode(mode: CopybookRenderMode) {
+        _state.update { it.copy(copybookRenderMode = mode, isCopybookMode = true) }
+        renderCopybook()
+    }
+
+    fun setCopybookColumns(columns: Int) {
+        _state.update { it.copy(copybookColumns = columns.coerceIn(3, 10), isCopybookMode = true) }
+        renderCopybook()
+    }
+
+    fun setCopybookShowGrid(show: Boolean) {
+        _state.update { it.copy(copybookShowGrid = show, isCopybookMode = true) }
+        renderCopybook()
+    }
+
+    fun setCopybookGridColorRed(useRed: Boolean) {
+        _state.update { it.copy(copybookGridColorRed = useRed, isCopybookMode = true) }
+        renderCopybook()
+    }
+
+    private fun renderCopybook() {
+        val snap = _state.value
+        scope.launch {
+            _state.update { it.copy(isProcessing = true, errorMessage = null) }
+            val sheet = withContext(Dispatchers.Default) {
+                CopybookRenderer.render(
+                    rawText = snap.copybookText,
+                    gridType = snap.copybookGridType,
+                    fontStyle = snap.copybookStyle,
+                    renderMode = snap.copybookRenderMode,
+                    columns = snap.copybookColumns,
+                    showGrid = snap.copybookShowGrid,
+                    useRedGrid = snap.copybookGridColorRed,
+                )
+            }
+            _state.update { it.copy(sourceBitmap = sheet) }
+            reprocess()
+        }
+    }
+
+    fun loadFromUri(context: Context, uri: Uri) {
+        scope.launch {
+            _state.update { it.copy(isProcessing = true, errorMessage = null) }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = ImageDecoder.createSource(context.contentResolver, uri)
+                    val decoded = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                        decoder.isMutableRequired = false
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                    val normalized = TraceImageProcessor.normalizeBitmap(decoded)
+                    val displayName = queryDisplayName(context, uri) ?: "已导入图片"
+                    normalized to displayName
+                }
+            }
+            result.onSuccess { (bmp, name) ->
+                _state.update {
+                    it.copy(
+                        isCopybookMode = false,
+                        selectedTemplateId = "",
+                        customImageName = name,
+                        sourceBitmap = bmp,
+                        offsetX = 0f,
+                        offsetY = 0f,
+                        rotationDeg = 0f,
+                        scale = 1f,
+                    )
+                }
+                reprocess()
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        isProcessing = false,
+                        errorMessage = "导入图片失败：${err.message ?: "无法读取文件"}",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
+    private fun reprocess() {
+        processJob?.cancel()
+        val snap = _state.value
+        val src = snap.sourceBitmap ?: return
+        processJob = scope.launch {
+            _state.update { it.copy(isProcessing = true) }
+            val processed: Bitmap = withContext(Dispatchers.Default) {
+                TraceImageProcessor.process(
+                    source = src,
+                    filterMode = snap.filterMode,
+                    edgeThreshold = snap.edgeThreshold,
+                    contrast = snap.contrast,
+                    lineTint = snap.lineTint,
+                    transparentWhite = snap.transparentWhite,
+                    mirrorH = snap.mirrorH,
+                    mirrorV = snap.mirrorV,
+                )
+            }
+            _state.update { it.copy(processedBitmap = processed, isProcessing = false) }
+        }
+    }
+
+    fun setFilterMode(mode: TraceFilterMode) {
+        _state.update { it.copy(filterMode = mode) }
+        reprocess()
+    }
+
+    fun setEdgeThreshold(value: Float) {
+        _state.update { it.copy(edgeThreshold = value.coerceIn(0.05f, 0.70f)) }
+        reprocess()
+    }
+
+    fun setContrast(value: Float) {
+        _state.update { it.copy(contrast = value.coerceIn(0.5f, 2.5f)) }
+        reprocess()
+    }
+
+    fun setLineTint(tint: LineTint) {
+        _state.update { it.copy(lineTint = tint) }
+        reprocess()
+    }
+
+    fun setTransparentWhite(enabled: Boolean) {
+        _state.update { it.copy(transparentWhite = enabled) }
+        reprocess()
+    }
+
+    fun toggleMirrorH() {
+        _state.update { it.copy(mirrorH = !it.mirrorH) }
+        reprocess()
+    }
+
+    fun toggleMirrorV() {
+        _state.update { it.copy(mirrorV = !it.mirrorV) }
+        reprocess()
+    }
+
+    fun setOpacity(value: Float) = _state.update { it.copy(opacity = value.coerceIn(0.05f, 1.0f)) }
+    fun setScale(value: Float) = _state.update { it.copy(scale = value.coerceIn(0.3f, 3.0f)) }
+    fun setRotation(deg: Float) = _state.update { it.copy(rotationDeg = wrapAngle(deg)) }
+    fun nudgeRotation(delta: Float) = _state.update { it.copy(rotationDeg = wrapAngle(it.rotationDeg + delta)) }
+
+    fun applyTransformGesture(panX: Float, panY: Float, zoom: Float, rotationChange: Float) {
+        _state.update {
+            if (it.isLocked) {
+                it
+            } else {
+                it.copy(
+                    offsetX = it.offsetX + panX,
+                    offsetY = it.offsetY + panY,
+                    scale = (it.scale * zoom).coerceIn(0.3f, 3.0f),
+                    rotationDeg = wrapAngle(it.rotationDeg + rotationChange),
+                )
+            }
+        }
+    }
+
+    fun resetTransform() = _state.update {
+        it.copy(scale = 1f, rotationDeg = 0f, offsetX = 0f, offsetY = 0f, mirrorH = false, mirrorV = false).also {
+            reprocess()
+        }
+    }
+
+    fun setGridMode(mode: GridMode) = _state.update { it.copy(gridMode = mode) }
+    fun setPaperPreset(preset: PaperPreset) = _state.update { it.copy(paperPreset = preset) }
+    fun setShowPaperFrame(show: Boolean) = _state.update { it.copy(showPaperFrame = show) }
+
+    fun toggleLocked() = _state.update {
+        val next = !it.isLocked
+        it.copy(isLocked = next, isPanelExpanded = if (next) false else it.isPanelExpanded)
+    }
+
+    fun toggleGhostMode() = _state.update { it.copy(isGhostMode = !it.isGhostMode) }
+    fun togglePanelExpanded() = _state.update { it.copy(isPanelExpanded = !it.isPanelExpanded) }
+    fun setActiveTab(tab: InspectorTab) = _state.update { it.copy(activeTab = tab, isPanelExpanded = true) }
+
+    fun setStageOpen(open: Boolean) = _state.update { it.copy(isStageOpen = open) }
+    fun setStageDistance(m: Float) = _state.update { it.copy(stageDistance = m.coerceIn(0.30f, 1.60f)) }
+    fun setStageHeight(m: Float) = _state.update { it.copy(stageHeight = m.coerceIn(-0.70f, 0.50f)) }
+    fun setStageWidthMeters(m: Float) = _state.update { it.copy(stageWidthMeters = m.coerceIn(0.12f, 0.90f)) }
+    fun setStageTiltDeg(deg: Float) = _state.update { it.copy(stageTiltDeg = deg.coerceIn(0f, 90f)) }
+    fun setStageYawDeg(deg: Float) = _state.update { it.copy(stageYawDeg = wrapAngle(deg)) }
+    fun setStageRollDeg(deg: Float) = _state.update { it.copy(stageRollDeg = wrapAngle(deg)) }
+    fun toggleStageLocked() = _state.update { it.copy(stageLocked = !it.stageLocked) }
+    fun resetStagePose() = _state.update {
+        it.copy(
+            stageDistance = 0.52f,
+            stageHeight = -0.22f,
+            stageWidthMeters = 0.297f,
+            stageTiltDeg = 90f,
+            stageYawDeg = 0f,
+            stageRollDeg = 0f,
+        )
+    }
+
+    fun clearError() = _state.update { it.copy(errorMessage = null) }
+
+    private fun wrapAngle(deg: Float): Float {
+        var a = deg % 360f
+        if (a > 180f) a -= 360f
+        if (a < -180f) a += 360f
+        return a
+    }
+}
