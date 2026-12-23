@@ -3,6 +3,7 @@ package com.pico.tracepaper.stage
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -25,7 +26,6 @@ import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
-import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.sense.base.AnchorUpdate
 import com.pico.spatial.sense.base.SemanticLabelType
@@ -35,6 +35,7 @@ import com.pico.spatial.sense.plane.PlaneOrientation
 import com.pico.spatial.sense.plane.PlaneTrackingManager
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.tracepaper.model.GridMode
+import com.pico.tracepaper.model.ProjectionTargetMode
 import com.pico.tracepaper.model.TraceUiState
 import com.pico.tracepaper.platform.ImagePickerBridge
 import com.pico.tracepaper.state.TraceStateStore
@@ -55,10 +56,8 @@ fun DeskProjectionStage() {
         onDispose { holder.close() }
     }
 
-    LaunchedEffect(state.resnapCounter) {
-        if (state.resnapCounter > 0) {
-            holder.resnapToBestDesk()
-        }
+    LaunchedEffect(state.resnapCounter, state.projectionTargetMode) {
+        holder.resnapToBestTarget()
     }
 
     LaunchedEffect(
@@ -66,6 +65,9 @@ fun DeskProjectionStage() {
         state.opacity,
         state.showPaperFrame,
         state.gridMode,
+        state.projectionTargetMode,
+        state.showWallCalibrationMarks,
+        state.wallGridStepMeters,
         state.autoSnapDesk,
         state.deskOffsetX,
         state.deskOffsetZ,
@@ -75,6 +77,7 @@ fun DeskProjectionStage() {
         state.stageTiltDeg,
         state.stageYawDeg,
         state.stageRollDeg,
+        state.stageLocked,
     ) {
         holder.update(state)
     }
@@ -96,9 +99,9 @@ private class ProjectionEntityHolder : AutoCloseable {
     private var lastHeight: Float = -1f
     private var closed = false
 
-    // Detected real-world plane anchors (for automatic desk snapping)
+    // Detected real-world plane anchors (tables & walls)
     private val anchors = LinkedHashMap<UUID, PlaneAnchor>()
-    private var activeDeskAnchorId: UUID? = null
+    private var activeAnchorId: UUID? = null
     private var trackingSubscription: AutoCloseable? = null
     private var trackingStarted = false
 
@@ -114,14 +117,15 @@ private class ProjectionEntityHolder : AutoCloseable {
                 when (update.event) {
                     AnchorUpdate.Event.ADDED,
                     AnchorUpdate.Event.UPDATED -> {
-                        if (isCandidateDesk(anchor)) {
+                        if (isRelevantPlane(anchor)) {
                             synchronized(anchors) {
                                 anchors[anchor.anchorUUID] = anchor
                             }
-                            if (activeDeskAnchorId == null || activeDeskAnchorId == anchor.anchorUUID) {
-                                resnapToBestDesk()
+                            val state = TraceStateStore.state.value
+                            if (!state.stageLocked && (activeAnchorId == null || activeAnchorId == anchor.anchorUUID)) {
+                                resnapToBestTarget()
                             } else {
-                                reportTableCount()
+                                reportPlaneCount()
                             }
                         }
                     }
@@ -129,11 +133,11 @@ private class ProjectionEntityHolder : AutoCloseable {
                         val removed = synchronized(anchors) {
                             anchors.remove(anchor.anchorUUID) != null
                         }
-                        if (removed && activeDeskAnchorId == anchor.anchorUUID) {
-                            activeDeskAnchorId = null
-                            resnapToBestDesk()
+                        if (removed && !TraceStateStore.state.value.stageLocked && activeAnchorId == anchor.anchorUUID) {
+                            activeAnchorId = null
+                            resnapToBestTarget()
                         } else if (removed) {
-                            reportTableCount()
+                            reportPlaneCount()
                         }
                     }
                     else -> Unit
@@ -142,13 +146,17 @@ private class ProjectionEntityHolder : AutoCloseable {
             trackingSubscription = AutoCloseable { runCatching { sub.cancel() } }
             PlaneTrackingManager.start()
             trackingStarted = true
-            TraceStateStore.setDeskSnapState(false, "扫描桌面中", 0)
+            val isWall = TraceStateStore.state.value.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+            TraceStateStore.setDeskSnapState(false, if (isWall) "扫描墙面中" else "扫描桌面中", 0)
         }.onFailure { err ->
             if (err !is CancellationException) {
                 TraceStateStore.setDeskSnapState(false, "平面检测不可用", 0)
             }
         }
     }
+
+    private fun isRelevantPlane(anchor: PlaneAnchor): Boolean =
+        isCandidateDesk(anchor) || isCandidateWall(anchor)
 
     private fun isCandidateDesk(anchor: PlaneAnchor): Boolean {
         val isTable = anchor.semantics == SemanticLabelType.TABLE
@@ -157,33 +165,66 @@ private class ProjectionEntityHolder : AutoCloseable {
         return isTable || (isHorizontalUp && area >= 0.14f)
     }
 
-    fun resnapToBestDesk() {
-        val snapshot = synchronized(anchors) { anchors.values.toList() }
-        if (snapshot.isEmpty()) {
-            activeDeskAnchorId = null
-            if (TraceStateStore.state.value.autoSnapDesk) {
-                TraceStateStore.setDeskSnapState(false, "扫描桌面中", 0)
+    private fun isCandidateWall(anchor: PlaneAnchor): Boolean {
+        val isWall = anchor.semantics == SemanticLabelType.WALL
+        val isVertical = anchor.planeOrientation == PlaneOrientation.VERTICAL
+        val area = anchor.boundingBoxSize.x * anchor.boundingBoxSize.y
+        return isWall || (isVertical && area >= 0.40f)
+    }
+
+    fun resnapToBestTarget() {
+        val state = TraceStateStore.state.value
+        if (state.stageLocked) return
+
+        val isWall = state.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+        val candidates = synchronized(anchors) {
+            anchors.values.filter { if (isWall) isCandidateWall(it) else isCandidateDesk(it) }
+        }
+
+        if (candidates.isEmpty()) {
+            activeAnchorId = null
+            if (state.autoSnapDesk) {
+                val msg = if (isWall) "未检测到墙面，使用手动定位" else "扫描桌面中"
+                TraceStateStore.setDeskSnapState(false, msg, 0)
             }
             return
         }
 
-        // Prioritize semantic TABLE planes first; tie-break by closest horizontal distance to origin
-        val best = snapshot.sortedWith(
-            compareByDescending<PlaneAnchor> { it.semantics == SemanticLabelType.TABLE }
-                .thenBy { horizontalDist(it.transform.position) },
-        ).first()
+        val best = if (isWall) {
+            candidates.sortedWith(
+                compareByDescending<PlaneAnchor> { it.semantics == SemanticLabelType.WALL }
+                    .thenBy { horizontalDist(it.transform.position) },
+            ).first()
+        } else {
+            candidates.sortedWith(
+                compareByDescending<PlaneAnchor> { it.semantics == SemanticLabelType.TABLE }
+                    .thenBy { horizontalDist(it.transform.position) },
+            ).first()
+        }
 
-        activeDeskAnchorId = best.anchorUUID
-        val label = if (best.semantics == SemanticLabelType.TABLE) "已吸附桌面" else "已吸附水平面"
-        TraceStateStore.setDeskSnapState(true, label, snapshot.size)
+        activeAnchorId = best.anchorUUID
+        val label = if (isWall) {
+            if (best.semantics == SemanticLabelType.WALL) "已吸附墙面" else "已吸附垂直面"
+        } else {
+            if (best.semantics == SemanticLabelType.TABLE) "已吸附桌面" else "已吸附水平面"
+        }
+        TraceStateStore.setDeskSnapState(true, label, candidates.size)
         update(TraceStateStore.state.value)
     }
 
-    private fun reportTableCount() {
-        val count = synchronized(anchors) { anchors.size }
-        val snapped = activeDeskAnchorId != null
-        val cur = TraceStateStore.state.value.deskSnapStatus
-        TraceStateStore.setDeskSnapState(snapped, if (snapped) cur else "扫描桌面中", count)
+    private fun reportPlaneCount() {
+        val state = TraceStateStore.state.value
+        val isWall = state.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+        val count = synchronized(anchors) {
+            anchors.values.count { if (isWall) isCandidateWall(it) else isCandidateDesk(it) }
+        }
+        val snapped = activeAnchorId != null
+        val cur = state.deskSnapStatus
+        TraceStateStore.setDeskSnapState(
+            snapped,
+            if (snapped) cur else if (isWall) "未检测到墙面，使用手动定位" else "扫描桌面中",
+            count,
+        )
     }
 
     private fun horizontalDist(v: Vector3): Float = sqrt(v.x * v.x + v.z * v.z)
@@ -192,27 +233,48 @@ private class ProjectionEntityHolder : AutoCloseable {
         if (closed) return
 
         val bmp = state.processedBitmap ?: return
+        val isWall = state.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         val aspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
-        val widthM = state.stageWidthMeters.coerceIn(0.12f, 0.90f)
-        val heightM = (widthM / aspect).coerceIn(0.12f, 1.20f)
 
-        // Update mesh only when physical dimensions change
-        if (abs(widthM - lastWidth) > 0.002f || abs(heightM - lastHeight) > 0.002f) {
-            val mesh = MeshResource.createPlane(widthM, heightM)
-            currentMesh = mesh
-            lastWidth = widthM
-            lastHeight = heightM
+        val minW = if (isWall) 0.50f else 0.12f
+        val maxW = if (isWall) 5.00f else 0.90f
+        val maxH = if (isWall) 6.00f else 1.20f
+        val widthM = state.stageWidthMeters.coerceIn(minW, maxW)
+        val heightM = (widthM / aspect).coerceIn(0.12f, maxH)
+
+        // When locked, keep the existing mesh & transform completely frozen against drift
+        if (!state.stageLocked || currentMesh == null) {
+            if (abs(widthM - lastWidth) > 0.002f || abs(heightM - lastHeight) > 0.002f) {
+                val mesh = MeshResource.createPlane(widthM, heightM)
+                currentMesh = mesh
+                lastWidth = widthM
+                lastHeight = heightM
+            }
         }
 
-        // Update texture when image / frame / grid changes
+        // Update texture when image / frame / grid / mural calibration settings change
         val texKey = arrayOf<Any>(
             bmp.hashCode(),
             state.showPaperFrame,
             state.gridMode.ordinal,
+            isWall,
+            state.showWallCalibrationMarks,
+            state.wallGridStepMeters,
+            (widthM * 100f).toInt(),
+            (heightM * 100f).toInt(),
         ).contentHashCode()
 
         if (currentTexture == null || texKey != lastBitmapKey) {
-            val composite = composeStageBitmap(bmp, state.showPaperFrame, state.gridMode)
+            val composite = composeStageBitmap(
+                source = bmp,
+                showFrame = state.showPaperFrame,
+                gridMode = state.gridMode,
+                isWallMural = isWall,
+                showWallCalibration = state.showWallCalibrationMarks,
+                wallGridStepMeters = state.wallGridStepMeters,
+                widthMeters = widthM,
+                heightMeters = heightM,
+            )
             val texture = TextureResource.create(
                 composite,
                 TextureCreateOption().apply {
@@ -234,39 +296,75 @@ private class ProjectionEntityHolder : AutoCloseable {
             planeEntity.components.set(ModelComponent(mesh, mat))
         }
 
+        // Freeze transform completely when stageLocked is enabled
+        if (state.stageLocked) return
+
         val transform = planeEntity.components[TransformComponent::class.java] ?: TransformComponent()
         val snappedAnchor = if (state.autoSnapDesk) {
-            activeDeskAnchorId?.let { id -> synchronized(anchors) { anchors[id] } }
+            activeAnchorId?.let { id -> synchronized(anchors) { anchors[id] } }
         } else {
             null
         }
 
         if (snappedAnchor != null) {
-            // Snap flat onto detected tabletop with +4 mm hover to avoid Z-fighting
             val localAnchorPos = root.convertPositionFrom(snappedAnchor.transform.position, null)
-            transform.setPosition(
-                Vector3(
-                    localAnchorPos.x + state.deskOffsetX,
-                    localAnchorPos.y + 0.004f,
-                    localAnchorPos.z + state.deskOffsetZ,
-                ),
-            )
-            // Lay the vertical plane flat facing upward (+Y) and apply user roll/yaw adjustment
-            val flatQuat = EulerAngles(
-                pitch = -90f,
-                yaw = state.stageYawDeg,
-                roll = state.stageRollDeg,
-            ).toQuat()
-            transform.setQuaternion(flatQuat)
+            if (isWall) {
+                // Snap upright onto the detected wall with slight forward hover (+8 mm)
+                transform.setPosition(
+                    Vector3(
+                        localAnchorPos.x + state.deskOffsetX,
+                        localAnchorPos.y + state.deskOffsetZ,
+                        localAnchorPos.z + 0.008f,
+                    ),
+                )
+                val wallRot = root.convertRotationFrom(snappedAnchor.transform.rotation.toQuat(), null)
+                if (state.stageRollDeg == 0f && state.stageYawDeg == 0f) {
+                    transform.setQuaternion(wallRot)
+                } else {
+                    transform.setQuaternion(
+                        EulerAngles(
+                            pitch = -state.stageTiltDeg,
+                            yaw = state.stageYawDeg,
+                            roll = state.stageRollDeg,
+                        ).toQuat(),
+                    )
+                }
+            } else {
+                // Snap flat onto detected tabletop with +4 mm hover to avoid Z-fighting
+                transform.setPosition(
+                    Vector3(
+                        localAnchorPos.x + state.deskOffsetX,
+                        localAnchorPos.y + 0.004f,
+                        localAnchorPos.z + state.deskOffsetZ,
+                    ),
+                )
+                transform.setQuaternion(
+                    EulerAngles(
+                        pitch = -90f,
+                        yaw = state.stageYawDeg,
+                        roll = state.stageRollDeg,
+                    ).toQuat(),
+                )
+            }
         } else {
             // Manual floating placement fallback
-            transform.setPosition(
-                Vector3(
-                    state.deskOffsetX,
-                    state.stageHeight,
-                    -state.stageDistance + state.deskOffsetZ,
-                ),
-            )
+            if (isWall) {
+                transform.setPosition(
+                    Vector3(
+                        state.deskOffsetX,
+                        state.stageHeight + state.deskOffsetZ,
+                        -state.stageDistance,
+                    ),
+                )
+            } else {
+                transform.setPosition(
+                    Vector3(
+                        state.deskOffsetX,
+                        state.stageHeight,
+                        -state.stageDistance + state.deskOffsetZ,
+                    ),
+                )
+            }
             transform.setQuaternion(
                 EulerAngles(
                     pitch = -state.stageTiltDeg,
@@ -282,11 +380,79 @@ private class ProjectionEntityHolder : AutoCloseable {
         source: Bitmap,
         showFrame: Boolean,
         gridMode: GridMode,
+        isWallMural: Boolean,
+        showWallCalibration: Boolean,
+        wallGridStepMeters: Float,
+        widthMeters: Float,
+        heightMeters: Float,
     ): Bitmap {
         val out = source.copy(Bitmap.Config.ARGB_8888, true)
         val c = Canvas(out)
         val w = out.width.toFloat()
         val h = out.height.toFloat()
+
+        // Physical meter-spaced dashed grid for wall mural calibration
+        if (isWallMural && showWallCalibration) {
+            val stepM = wallGridStepMeters.coerceIn(0.25f, 1.0f)
+            val pxPerMeterX = w / widthMeters.coerceAtLeast(0.1f)
+            val pxPerMeterY = h / heightMeters.coerceAtLeast(0.1f)
+            val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(145, 0, 229, 255)
+                strokeWidth = (minOf(w, h) * 0.0022f).coerceAtLeast(1.5f)
+                pathEffect = DashPathEffect(floatArrayOf(18f, 12f), 0f)
+            }
+            var mx = stepM
+            while (mx < widthMeters - 0.01f) {
+                val x = mx * pxPerMeterX
+                c.drawLine(x, 0f, x, h, gridPaint)
+                mx += stepM
+            }
+            var my = stepM
+            while (my < heightMeters - 0.01f) {
+                val y = my * pxPerMeterY
+                c.drawLine(0f, y, w, y, gridPaint)
+                my += stepM
+            }
+
+            // Corner L-brackets + crosshair reticles for chalk/pencil marking
+            val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(235, 0, 229, 255)
+                strokeWidth = (minOf(w, h) * 0.006f).coerceAtLeast(3f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(240, 250, 204, 21)
+                style = Paint.Style.STROKE
+                strokeWidth = (minOf(w, h) * 0.004f).coerceAtLeast(2.2f)
+            }
+            val pad = markPaint.strokeWidth * 2f
+            val len = minOf(w, h) * 0.075f
+            val r = minOf(w, h) * 0.022f
+            val corners = listOf(
+                Triple(pad, pad, 1f to 1f),
+                Triple(w - pad, pad, -1f to 1f),
+                Triple(pad, h - pad, 1f to -1f),
+                Triple(w - pad, h - pad, -1f to -1f),
+            )
+            for ((cx, cy, dir) in corners) {
+                c.drawLine(cx, cy, cx + dir.first * len, cy, markPaint)
+                c.drawLine(cx, cy, cx, cy + dir.second * len, markPaint)
+                val rx = cx + dir.first * r * 1.4f
+                val ry = cy + dir.second * r * 1.4f
+                c.drawCircle(rx, ry, r, reticlePaint)
+                c.drawLine(rx - r * 1.4f, ry, rx + r * 1.4f, ry, reticlePaint)
+                c.drawLine(rx, ry - r * 1.4f, rx, ry + r * 1.4f, reticlePaint)
+            }
+
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(230, 0, 229, 255)
+                textSize = (minOf(w, h) * 0.024f).coerceIn(18f, 38f)
+                isFakeBoldText = true
+            }
+            val label = String.format("%.2fm × %.2fm · %.2fm格", widthMeters, heightMeters, stepM)
+            c.drawText(label, pad + len * 0.5f, h - pad - 12f, badgePaint)
+            return out
+        }
 
         if (gridMode != GridMode.NONE) {
             val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -334,7 +500,7 @@ private class ProjectionEntityHolder : AutoCloseable {
             trackingStarted = false
         }
         synchronized(anchors) { anchors.clear() }
-        activeDeskAnchorId = null
+        activeAnchorId = null
         currentTexture = null
         currentMaterial = null
         currentMesh = null

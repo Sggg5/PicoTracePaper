@@ -11,14 +11,14 @@ import kotlin.math.sqrt
 object TraceImageProcessor {
     private const val MAX_DIM = 1024
 
-    fun normalizeBitmap(source: Bitmap): Bitmap {
+    fun normalizeBitmap(source: Bitmap, maxDim: Int = MAX_DIM): Bitmap {
         val w = source.width
         val h = source.height
         val maxSide = maxOf(w, h)
-        if (maxSide <= MAX_DIM && source.config == Bitmap.Config.ARGB_8888) {
+        if (maxSide <= maxDim && source.config == Bitmap.Config.ARGB_8888) {
             return source
         }
-        val scale = if (maxSide > MAX_DIM) MAX_DIM.toFloat() / maxSide else 1f
+        val scale = if (maxSide > maxDim) maxDim.toFloat() / maxSide else 1f
         val nw = (w * scale).toInt().coerceAtLeast(1)
         val nh = (h * scale).toInt().coerceAtLeast(1)
         val scaled = Bitmap.createScaledBitmap(source, nw, nh, true)

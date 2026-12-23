@@ -20,6 +20,7 @@ data class ArticArtwork(
     val imageId: String,
     val thumbnailUrl: String,
     val fullImageUrl: String,
+    val muralImageUrl: String,
 )
 
 object ArticApiClient {
@@ -106,6 +107,7 @@ object ArticApiClient {
                                 imageId = imageId,
                                 thumbnailUrl = "$iiifUrl/$imageId/full/300,/0/default.jpg",
                                 fullImageUrl = "$iiifUrl/$imageId/full/1200,/0/default.jpg",
+                                muralImageUrl = "$iiifUrl/$imageId/full/2400,/0/default.jpg",
                             ),
                         )
                     }

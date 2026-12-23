@@ -19,6 +19,7 @@ import com.pico.tracepaper.model.GridMode
 import com.pico.tracepaper.model.InspectorTab
 import com.pico.tracepaper.model.LineTint
 import com.pico.tracepaper.model.PaperPreset
+import com.pico.tracepaper.model.ProjectionTargetMode
 import com.pico.tracepaper.model.TraceFilterMode
 import com.pico.tracepaper.model.TraceUiState
 import com.pico.tracepaper.network.ArticApiClient
@@ -424,7 +425,8 @@ object TraceStateStore {
     }
 
     fun loadFromRemoteBitmap(name: String, bitmap: Bitmap) {
-        val normalized = TraceImageProcessor.normalizeBitmap(bitmap)
+        val maxDim = if (_state.value.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 2400 else 1024
+        val normalized = TraceImageProcessor.normalizeBitmap(bitmap, maxDim = maxDim)
         _state.update {
             it.copy(
                 isCopybookMode = false,
@@ -490,7 +492,15 @@ object TraceStateStore {
                     onlineSearchError = null,
                 )
             }
-            val result = ArticApiClient.downloadBitmap(artwork.fullImageUrl)
+            val isMural = _state.value.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+            val result = if (isMural) {
+                // Prefer 2400px mural image when projecting onto walls; fallback cleanly to 1200px
+                ArticApiClient.downloadBitmap(artwork.muralImageUrl).recoverCatching {
+                    ArticApiClient.downloadBitmap(artwork.fullImageUrl).getOrThrow()
+                }
+            } else {
+                ArticApiClient.downloadBitmap(artwork.fullImageUrl)
+            }
             result.onSuccess { bmp ->
                 loadFromRemoteBitmap(artwork.title, bmp)
             }.onFailure { err ->
@@ -609,21 +619,59 @@ object TraceStateStore {
     fun setActiveTab(tab: InspectorTab) = _state.update { it.copy(activeTab = tab, isPanelExpanded = true) }
 
     fun setStageOpen(open: Boolean) = _state.update {
+        val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         it.copy(
             isStageOpen = open,
             isDeskSnapped = if (!open) false else it.isDeskSnapped,
             deskSnapStatus = if (open) {
-                if (it.autoSnapDesk) "扫描桌面中" else "手动模式"
+                when {
+                    !it.autoSnapDesk -> "手动定位"
+                    isWall -> "扫描墙面中"
+                    else -> "扫描桌面中"
+                }
             } else {
                 "未开启"
             },
         )
     }
 
+    fun setProjectionTargetMode(mode: ProjectionTargetMode) = _state.update {
+        val isWall = mode == ProjectionTargetMode.WALL_MURAL
+        val newWidth = if (isWall) {
+            (if (it.stageWidthMeters < 0.50f) 2.50f else it.stageWidthMeters).coerceIn(0.50f, 5.00f)
+        } else {
+            (if (it.stageWidthMeters > 0.90f) 0.297f else it.stageWidthMeters).coerceIn(0.12f, 0.90f)
+        }
+        val newDist = if (isWall) {
+            (if (it.stageDistance < 0.90f) 2.00f else it.stageDistance).coerceIn(0.50f, 5.00f)
+        } else {
+            (if (it.stageDistance > 1.60f) 0.52f else it.stageDistance).coerceIn(0.30f, 1.60f)
+        }
+        val offsetBound = if (isWall) 2.00f else 0.45f
+        it.copy(
+            projectionTargetMode = mode,
+            stageWidthMeters = newWidth,
+            stageDistance = newDist,
+            stageHeight = if (isWall) 0.0f else -0.22f,
+            stageTiltDeg = if (isWall) 0f else 90f,
+            deskOffsetX = it.deskOffsetX.coerceIn(-offsetBound, offsetBound),
+            deskOffsetZ = it.deskOffsetZ.coerceIn(-offsetBound, offsetBound),
+            isDeskSnapped = false,
+            deskSnapStatus = if (!it.isStageOpen) "未开启" else if (isWall) "扫描墙面中" else "扫描桌面中",
+            showWallCalibrationMarks = if (isWall) true else it.showWallCalibrationMarks,
+            resnapCounter = it.resnapCounter + 1,
+        )
+    }
+
     fun setAutoSnapDesk(enabled: Boolean) = _state.update {
+        val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         it.copy(
             autoSnapDesk = enabled,
-            deskSnapStatus = if (!enabled) "手动模式" else if (it.isDeskSnapped) "已吸附桌面" else "扫描桌面中",
+            deskSnapStatus = when {
+                !enabled -> "手动定位"
+                it.isDeskSnapped -> if (isWall) "已吸附墙面" else "已吸附桌面"
+                else -> if (isWall) "扫描墙面中" else "扫描桌面中"
+            },
         )
     }
 
@@ -644,24 +692,66 @@ object TraceStateStore {
         )
     }
 
-    fun setDeskOffsetX(m: Float) = _state.update { it.copy(deskOffsetX = m.coerceIn(-0.45f, 0.45f)) }
-    fun setDeskOffsetZ(m: Float) = _state.update { it.copy(deskOffsetZ = m.coerceIn(-0.45f, 0.45f)) }
+    fun setDeskOffsetX(m: Float) = _state.update {
+        val bound = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 2.00f else 0.45f
+        it.copy(deskOffsetX = m.coerceIn(-bound, bound))
+    }
 
-    fun setStageDistance(m: Float) = _state.update { it.copy(stageDistance = m.coerceIn(0.30f, 1.60f)) }
-    fun setStageHeight(m: Float) = _state.update { it.copy(stageHeight = m.coerceIn(-0.70f, 0.50f)) }
-    fun setStageWidthMeters(m: Float) = _state.update { it.copy(stageWidthMeters = m.coerceIn(0.12f, 0.90f)) }
+    fun setDeskOffsetZ(m: Float) = _state.update {
+        val bound = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 2.00f else 0.45f
+        it.copy(deskOffsetZ = m.coerceIn(-bound, bound))
+    }
+
+    fun setStageDistance(m: Float) = _state.update {
+        val minD = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 0.50f else 0.30f
+        val maxD = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 5.00f else 1.60f
+        it.copy(stageDistance = m.coerceIn(minD, maxD))
+    }
+
+    fun setStageHeight(m: Float) = _state.update {
+        val bound = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 2.00f else 0.70f
+        it.copy(stageHeight = m.coerceIn(-bound, bound))
+    }
+
+    fun setStageWidthMeters(m: Float) = _state.update {
+        val minW = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 0.50f else 0.12f
+        val maxW = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 5.00f else 0.90f
+        it.copy(stageWidthMeters = m.coerceIn(minW, maxW))
+    }
+
+    fun setShowWallCalibrationMarks(enabled: Boolean) = _state.update {
+        it.copy(showWallCalibrationMarks = enabled)
+    }
+
+    fun setWallGridStepMeters(step: Float) = _state.update {
+        it.copy(wallGridStepMeters = step.coerceIn(0.25f, 1.0f))
+    }
+
+    fun applyHighContrastLine(tint: LineTint) {
+        _state.update {
+            it.copy(
+                filterMode = TraceFilterMode.LINE_ART,
+                lineTint = tint,
+                transparentWhite = true,
+                opacity = 0.95f,
+            )
+        }
+        reprocess()
+    }
+
     fun setStageTiltDeg(deg: Float) = _state.update { it.copy(stageTiltDeg = deg.coerceIn(0f, 90f)) }
     fun setStageYawDeg(deg: Float) = _state.update { it.copy(stageYawDeg = wrapAngle(deg)) }
     fun setStageRollDeg(deg: Float) = _state.update { it.copy(stageRollDeg = wrapAngle(deg)) }
     fun toggleStageLocked() = _state.update { it.copy(stageLocked = !it.stageLocked) }
     fun resetStagePose() = _state.update {
+        val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         it.copy(
             deskOffsetX = 0f,
             deskOffsetZ = 0f,
-            stageDistance = 0.52f,
-            stageHeight = -0.22f,
-            stageWidthMeters = 0.297f,
-            stageTiltDeg = 90f,
+            stageDistance = if (isWall) 2.00f else 0.52f,
+            stageHeight = if (isWall) 0.0f else -0.22f,
+            stageWidthMeters = if (isWall) 2.50f else 0.297f,
+            stageTiltDeg = if (isWall) 0f else 90f,
             stageYawDeg = 0f,
             stageRollDeg = 0f,
             resnapCounter = it.resnapCounter + 1,

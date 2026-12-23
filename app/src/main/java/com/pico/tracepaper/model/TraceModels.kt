@@ -91,6 +91,11 @@ data class CoupletPreset(
     val horizontal: String,
 )
 
+enum class ProjectionTargetMode(val label: String) {
+    DESK("桌面描图"),
+    WALL_MURAL("壁画涂鸦"),
+}
+
 enum class InspectorTab(val label: String) {
     IMAGE("图库"),
     COPYBOOK("字帖"),
@@ -178,8 +183,9 @@ data class TraceUiState(
     val isPanelExpanded: Boolean = true,
     val activeTab: InspectorTab = InspectorTab.IMAGE,
 
-    // 3D Mixed MR Stage projection & automatic desk snapping
+    // 3D Mixed MR Stage projection & automatic desk/wall snapping
     val isStageOpen: Boolean = false,
+    val projectionTargetMode: ProjectionTargetMode = ProjectionTargetMode.DESK,
     val autoSnapDesk: Boolean = true,
     val isDeskSnapped: Boolean = false,
     val deskSnapStatus: String = "未开启",
@@ -194,4 +200,8 @@ data class TraceUiState(
     val stageYawDeg: Float = 0f,
     val stageRollDeg: Float = 0f,
     val stageLocked: Boolean = false,
+
+    // Wall mural / graffiti calibration
+    val showWallCalibrationMarks: Boolean = true,
+    val wallGridStepMeters: Float = 0.5f,
 )
