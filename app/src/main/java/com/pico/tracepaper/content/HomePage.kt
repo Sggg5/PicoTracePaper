@@ -98,14 +98,17 @@ fun HomePage() {
             .fillMaxSize()
             .padding(12.dp),
     ) {
-        // Full-bleed unobstructed tracing canvas behind floating controls
-        TraceCanvas(
-            state = state,
-            onTransform = { px, py, zoom, rot ->
-                TraceStateStore.applyTransformGesture(px, py, zoom, rot)
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Show 2D Planar TraceCanvas only when 3D Stage projection is closed
+        // (avoids showing a duplicate miniature box underneath the 3D desk/wall projection)
+        if (!state.isStageOpen) {
+            TraceCanvas(
+                state = state,
+                onTransform = { px, py, zoom, rot ->
+                    TraceStateStore.applyTransformGesture(px, py, zoom, rot)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Freely draggable InspectorPanel (drag anywhere by its top grip handle or header)
         if (state.isPanelExpanded && !state.isLocked) {

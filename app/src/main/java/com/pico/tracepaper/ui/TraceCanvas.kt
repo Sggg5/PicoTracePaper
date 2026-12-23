@@ -41,23 +41,12 @@ fun TraceCanvas(
     val imageBitmap = remember(state.processedBitmap) {
         state.processedBitmap?.asImageBitmap()
     }
-    val surfaceBg = if (state.isGhostMode || state.isLocked) {
-        Color.Transparent
-    } else {
-        Color(0x1F0F172A)
-    }
+    val surfaceBg = Color.Transparent
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(surfaceBg, RoundedCornerShape(24.dp))
-            .let { base ->
-                if (!state.isGhostMode && !state.isLocked) {
-                    base.border(1.dp, Color(0x4438BDF8), RoundedCornerShape(24.dp))
-                } else {
-                    base
-                }
-            }
             .clip(RoundedCornerShape(24.dp))
             .let { base ->
                 if (!state.isLocked) {
