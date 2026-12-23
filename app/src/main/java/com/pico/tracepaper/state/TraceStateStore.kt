@@ -6,11 +6,14 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.pico.tracepaper.graphics.CopybookRenderer
+import com.pico.tracepaper.graphics.CoupletRenderer
 import com.pico.tracepaper.graphics.TraceImageProcessor
 import com.pico.tracepaper.graphics.TraceTemplates
 import com.pico.tracepaper.model.CopybookGridType
 import com.pico.tracepaper.model.CopybookRenderMode
 import com.pico.tracepaper.model.CopybookStyle
+import com.pico.tracepaper.model.CoupletColorScheme
+import com.pico.tracepaper.model.CoupletPart
 import com.pico.tracepaper.model.GridMode
 import com.pico.tracepaper.model.InspectorTab
 import com.pico.tracepaper.model.LineTint
@@ -44,6 +47,7 @@ object TraceStateStore {
             _state.update {
                 it.copy(
                     isCopybookMode = false,
+                    isCoupletMode = false,
                     selectedTemplateId = templateId,
                     customImageName = null,
                     isProcessing = true,
@@ -66,6 +70,7 @@ object TraceStateStore {
         _state.update {
             it.copy(
                 isCopybookMode = true,
+                isCoupletMode = false,
                 selectedTemplateId = "",
                 customImageName = null,
                 paperPreset = PaperPreset.A4_PORTRAIT,
@@ -88,6 +93,7 @@ object TraceStateStore {
         _state.update {
             it.copy(
                 isCopybookMode = true,
+                isCoupletMode = false,
                 selectedTemplateId = "",
                 customImageName = null,
                 copybookPresetId = preset.id,
@@ -169,6 +175,129 @@ object TraceStateStore {
         }
     }
 
+    fun activateCouplet() {
+        _state.update {
+            it.copy(
+                isCoupletMode = true,
+                isCopybookMode = false,
+                selectedTemplateId = "",
+                customImageName = null,
+                paperPreset = PaperPreset.FREE,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+                offsetX = 0f,
+                offsetY = 0f,
+                rotationDeg = 0f,
+                scale = 1f,
+                activeTab = InspectorTab.COUPLET,
+                isPanelExpanded = true,
+            )
+        }
+        renderCouplet()
+    }
+
+    fun selectCoupletPreset(presetId: String) {
+        val preset = CoupletRenderer.presets.find { it.id == presetId } ?: return
+        _state.update {
+            it.copy(
+                isCoupletMode = true,
+                isCopybookMode = false,
+                coupletPresetId = preset.id,
+                coupletUpper = preset.upper,
+                coupletLower = preset.lower,
+                coupletHorizontal = preset.horizontal,
+                paperPreset = PaperPreset.FREE,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+            )
+        }
+        renderCouplet()
+    }
+
+    fun setCoupletPart(part: CoupletPart) {
+        _state.update {
+            it.copy(
+                isCoupletMode = true,
+                isCopybookMode = false,
+                coupletPart = part,
+                paperPreset = PaperPreset.FREE,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+                offsetX = 0f,
+                offsetY = 0f,
+                rotationDeg = 0f,
+                scale = 1f,
+            )
+        }
+        renderCouplet()
+    }
+
+    fun setCoupletTexts(upper: String, lower: String, horizontal: String) {
+        _state.update {
+            it.copy(
+                isCoupletMode = true,
+                isCopybookMode = false,
+                coupletPresetId = "",
+                coupletUpper = upper,
+                coupletLower = lower,
+                coupletHorizontal = horizontal,
+                filterMode = TraceFilterMode.ORIGINAL,
+                lineTint = LineTint.ORIGINAL,
+                gridMode = GridMode.NONE,
+            )
+        }
+        renderCouplet()
+    }
+
+    fun setCoupletColorScheme(scheme: CoupletColorScheme) {
+        _state.update { it.copy(coupletColorScheme = scheme, isCoupletMode = true, isCopybookMode = false) }
+        renderCouplet()
+    }
+
+    fun setCoupletFontStyle(style: CopybookStyle) {
+        _state.update { it.copy(coupletFontStyle = style, isCoupletMode = true, isCopybookMode = false) }
+        renderCouplet()
+    }
+
+    fun setCoupletRenderMode(mode: CopybookRenderMode) {
+        _state.update { it.copy(coupletRenderMode = mode, isCoupletMode = true, isCopybookMode = false) }
+        renderCouplet()
+    }
+
+    fun setCoupletShowGrid(show: Boolean) {
+        _state.update { it.copy(coupletShowGrid = show, isCoupletMode = true, isCopybookMode = false) }
+        renderCouplet()
+    }
+
+    fun setCoupletFuInverted(inverted: Boolean) {
+        _state.update { it.copy(coupletFuInverted = inverted, isCoupletMode = true, isCopybookMode = false) }
+        renderCouplet()
+    }
+
+    private fun renderCouplet() {
+        val snap = _state.value
+        scope.launch {
+            _state.update { it.copy(isProcessing = true, errorMessage = null) }
+            val sheet = withContext(Dispatchers.Default) {
+                CoupletRenderer.render(
+                    part = snap.coupletPart,
+                    upperText = snap.coupletUpper,
+                    lowerText = snap.coupletLower,
+                    horizontalText = snap.coupletHorizontal,
+                    colorScheme = snap.coupletColorScheme,
+                    fontStyle = snap.coupletFontStyle,
+                    renderMode = snap.coupletRenderMode,
+                    showGrid = snap.coupletShowGrid,
+                    fuInverted = snap.coupletFuInverted,
+                )
+            }
+            _state.update { it.copy(sourceBitmap = sheet, processedBitmap = sheet, isProcessing = false) }
+        }
+    }
+
     fun loadFromUri(context: Context, uri: Uri) {
         scope.launch {
             _state.update { it.copy(isProcessing = true, errorMessage = null) }
@@ -188,6 +317,7 @@ object TraceStateStore {
                 _state.update {
                     it.copy(
                         isCopybookMode = false,
+                        isCoupletMode = false,
                         selectedTemplateId = "",
                         customImageName = name,
                         sourceBitmap = bmp,

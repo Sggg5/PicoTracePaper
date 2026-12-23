@@ -66,12 +66,36 @@ data class CopybookPreset(
     val text: String,
 )
 
+enum class CoupletPart(val label: String) {
+    UPPER("上联"),
+    LOWER("下联"),
+    HORIZONTAL("横批"),
+    FU("福字"),
+    FULL_SET("全副"),
+}
+
+enum class CoupletColorScheme(val label: String) {
+    TRANSPARENT_GOLD("透明描金"),
+    TRANSPARENT_BLACK("透明墨黑"),
+    TRANSPARENT_WHITE("透明纯白"),
+    RED_GOLD("红底描金"),
+}
+
+data class CoupletPreset(
+    val id: String,
+    val title: String,
+    val upper: String,
+    val lower: String,
+    val horizontal: String,
+)
+
 enum class InspectorTab(val label: String) {
     IMAGE("图库"),
     COPYBOOK("字帖"),
+    COUPLET("春联"),
     FILTER("滤镜"),
     LAYOUT("构图"),
-    STAGE("桌面投影"),
+    STAGE("投影"),
 }
 
 data class TraceTemplate(
@@ -100,6 +124,19 @@ data class TraceUiState(
     val copybookColumns: Int = 5,
     val copybookShowGrid: Boolean = true,
     val copybookGridColorRed: Boolean = true,
+
+    // Spring Festival Couplet (春联) options
+    val isCoupletMode: Boolean = false,
+    val coupletPresetId: String = "spring_return",
+    val coupletUpper: String = "春回大地千山秀",
+    val coupletLower: String = "日暖神州万物荣",
+    val coupletHorizontal: String = "春回大地",
+    val coupletPart: CoupletPart = CoupletPart.UPPER,
+    val coupletColorScheme: CoupletColorScheme = CoupletColorScheme.TRANSPARENT_GOLD,
+    val coupletFontStyle: CopybookStyle = CopybookStyle.BRUSH_KAI,
+    val coupletRenderMode: CopybookRenderMode = CopybookRenderMode.OUTLINE,
+    val coupletShowGrid: Boolean = true,
+    val coupletFuInverted: Boolean = false,
 
     // Filter options
     val filterMode: TraceFilterMode = TraceFilterMode.LINE_ART,

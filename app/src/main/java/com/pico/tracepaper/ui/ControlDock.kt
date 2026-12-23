@@ -40,10 +40,13 @@ import com.pico.spatial.ui.design.ToggleButton
 import com.pico.spatial.ui.foundation.material.backgroundMaterial
 import com.pico.spatial.ui.platform.Material
 import com.pico.tracepaper.graphics.CopybookRenderer
+import com.pico.tracepaper.graphics.CoupletRenderer
 import com.pico.tracepaper.graphics.TraceTemplates
 import com.pico.tracepaper.model.CopybookGridType
 import com.pico.tracepaper.model.CopybookRenderMode
 import com.pico.tracepaper.model.CopybookStyle
+import com.pico.tracepaper.model.CoupletColorScheme
+import com.pico.tracepaper.model.CoupletPart
 import com.pico.tracepaper.model.GridMode
 import com.pico.tracepaper.model.InspectorTab
 import com.pico.tracepaper.model.LineTint
@@ -131,6 +134,11 @@ fun TopActionBar(
         ) { Text("字帖", fontSize = 12.sp) }
 
         ToggleButton(
+            checked = state.isCoupletMode,
+            onCheckedChange = { TraceStateStore.activateCouplet() },
+        ) { Text("春联", fontSize = 12.sp) }
+
+        ToggleButton(
             checked = state.isGhostMode,
             onCheckedChange = { TraceStateStore.toggleGhostMode() },
         ) { Text("纯净", fontSize = 12.sp) }
@@ -161,7 +169,7 @@ fun InspectorPanel(
 ) {
     Column(
         modifier = modifier
-            .width(388.dp)
+            .width(420.dp)
             .clip(RoundedCornerShape(26.dp))
             .backgroundMaterial(enable = true, style = Material.Regular)
             .padding(14.dp),
@@ -211,6 +219,7 @@ fun InspectorPanel(
             when (state.activeTab) {
                 InspectorTab.IMAGE -> ImageTabContent(state, onPickImage)
                 InspectorTab.COPYBOOK -> CopybookTabContent(state)
+                InspectorTab.COUPLET -> CoupletTabContent(state)
                 InspectorTab.FILTER -> FilterTabContent(state)
                 InspectorTab.LAYOUT -> LayoutTabContent(state)
                 InspectorTab.STAGE -> StageTabContent(state, onToggleStage)
@@ -255,7 +264,7 @@ private fun ImageTabContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 pair.forEach { tpl ->
-                    val selected = !state.isCopybookMode && state.selectedTemplateId == tpl.id
+                    val selected = !state.isCopybookMode && !state.isCoupletMode && state.selectedTemplateId == tpl.id
                     ToggleButton(
                         checked = selected,
                         onCheckedChange = { TraceStateStore.selectTemplate(tpl.id) },
@@ -415,6 +424,157 @@ private fun CopybookTabContent(state: TraceUiState) {
             value = state.copybookColumns.toFloat(),
             range = 3f..10f,
             onValueChange = { TraceStateStore.setCopybookColumns(it.roundToInt()) },
+        )
+    }
+}
+
+@Composable
+private fun CoupletTabContent(state: TraceUiState) {
+    var upperDraft by remember(state.coupletUpper) { mutableStateOf(state.coupletUpper) }
+    var lowerDraft by remember(state.coupletLower) { mutableStateOf(state.coupletLower) }
+    var horizontalDraft by remember(state.coupletHorizontal) { mutableStateOf(state.coupletHorizontal) }
+
+    GlassSection("部位") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CoupletPart.entries.take(3).forEach { part ->
+                ToggleButton(
+                    checked = state.coupletPart == part,
+                    onCheckedChange = { if (it) TraceStateStore.setCoupletPart(part) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(part.label, fontSize = 12.sp) }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CoupletPart.entries.drop(3).forEach { part ->
+                ToggleButton(
+                    checked = state.coupletPart == part,
+                    onCheckedChange = { if (it) TraceStateStore.setCoupletPart(part) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(part.label, fontSize = 12.sp) }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        if (state.coupletPart == CoupletPart.FU) {
+            LabeledSwitch("倒贴福字", state.coupletFuInverted) { TraceStateStore.setCoupletFuInverted(it) }
+        }
+    }
+
+    GlassSection("配色") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CoupletColorScheme.entries.take(2).forEach { scheme ->
+                ToggleButton(
+                    checked = state.coupletColorScheme == scheme,
+                    onCheckedChange = { if (it) TraceStateStore.setCoupletColorScheme(scheme) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(scheme.label, fontSize = 11.sp) }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CoupletColorScheme.entries.drop(2).forEach { scheme ->
+                ToggleButton(
+                    checked = state.coupletColorScheme == scheme,
+                    onCheckedChange = { if (it) TraceStateStore.setCoupletColorScheme(scheme) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(scheme.label, fontSize = 11.sp) }
+            }
+        }
+    }
+
+    GlassSection("内置春联") {
+        val rows = CoupletRenderer.presets.chunked(2)
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { preset ->
+                    val selected = state.isCoupletMode && state.coupletPresetId == preset.id
+                    ToggleButton(
+                        checked = selected,
+                        onCheckedChange = { TraceStateStore.selectCoupletPreset(preset.id) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(preset.title, fontSize = 12.sp) }
+                }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+
+    GlassSection("自定义") {
+        CoupletInputRow("上联", upperDraft) { upperDraft = it }
+        CoupletInputRow("下联", lowerDraft) { lowerDraft = it }
+        CoupletInputRow("横批", horizontalDraft) { horizontalDraft = it }
+        Button(
+            onClick = { TraceStateStore.setCoupletTexts(upperDraft, lowerDraft, horizontalDraft) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("生成春联", fontSize = 12.sp) }
+    }
+
+    GlassSection("字体与辅助") {
+        LabeledSwitch("米字格线", state.coupletShowGrid) { TraceStateStore.setCoupletShowGrid(it) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CopybookRenderMode.entries.forEach { mode ->
+                ToggleButton(
+                    checked = state.coupletRenderMode == mode,
+                    onCheckedChange = { if (it) TraceStateStore.setCoupletRenderMode(mode) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(mode.label, fontSize = 11.sp) }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(CopybookStyle.BRUSH_KAI, CopybookStyle.RUNNING_SCRIPT).forEach { style ->
+                ToggleButton(
+                    checked = state.coupletFontStyle == style,
+                    onCheckedChange = { if (it) TraceStateStore.setCoupletFontStyle(style) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(style.label, fontSize = 11.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoupletInputRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = label, color = InkSecondary, fontSize = 11.sp, modifier = Modifier.width(28.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(color = InkPrimary, fontSize = 13.sp),
+            cursorBrush = SolidColor(AccentCyan),
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0x55FFFFFF))
+                .border(1.dp, SubtleStroke, RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
         )
     }
 }

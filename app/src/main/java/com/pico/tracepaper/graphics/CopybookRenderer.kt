@@ -32,6 +32,13 @@ object CopybookRenderer {
         }
     }
 
+    fun getTypeface(fontStyle: CopybookStyle): Typeface = when (fontStyle) {
+        CopybookStyle.BRUSH_KAI -> brushKaiTypeface ?: Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        CopybookStyle.RUNNING_SCRIPT -> runningScriptTypeface ?: Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        CopybookStyle.SERIF -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        CopybookStyle.STANDARD -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
+
     val presets: List<CopybookPreset> = listOf(
         CopybookPreset("yong", "永字八法", "单字满版", "永"),
         CopybookPreset("jingyesi", "静夜思", "古诗", "床前明月光，疑是地上霜。举头望明月，低头思故乡。"),
