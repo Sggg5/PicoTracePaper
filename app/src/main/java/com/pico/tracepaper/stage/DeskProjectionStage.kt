@@ -95,9 +95,12 @@ fun DeskProjectionStage() {
         state.stageYawDeg,
         state.stageRollDeg,
         state.stageLocked,
+        state.isLocked,
     ) {
         holder.update(state)
     }
+
+    val isFrozen = state.stageLocked || state.isLocked
 
     // Native PICO OS 6 direct 3D manipulation:
     // - 1 hand pinch / 1 controller ray drag: slide smoothly across desk or wall
@@ -105,14 +108,14 @@ fun DeskProjectionStage() {
     SpatialView(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(state.stageLocked, state.projectionTargetMode) {
-                if (state.stageLocked) return@pointerInput
+            .pointerInput(isFrozen, state.projectionTargetMode) {
+                if (isFrozen) return@pointerInput
                 detectSpatialTransformGesture(
                     context = context,
                     targetedToEntity = TargetEntity.any(),
                 ) { value ->
                     val current = TraceStateStore.state.value
-                    if (current.stageLocked) return@detectSpatialTransformGesture
+                    if (current.stageLocked || current.isLocked) return@detectSpatialTransformGesture
 
                     val pxToM = { px: Float ->
                         val dpVal = px / density.density
@@ -192,7 +195,7 @@ private class ProjectionEntityHolder : AutoCloseable {
                                 anchors[anchor.anchorUUID] = anchor
                             }
                             val state = TraceStateStore.state.value
-                            if (!state.stageLocked && (activeAnchorId == null || activeAnchorId == anchor.anchorUUID)) {
+                            if (!(state.stageLocked || state.isLocked) && (activeAnchorId == null || activeAnchorId == anchor.anchorUUID)) {
                                 resnapToBestTarget()
                             } else {
                                 reportPlaneCount()
@@ -203,7 +206,7 @@ private class ProjectionEntityHolder : AutoCloseable {
                         val removed = synchronized(anchors) {
                             anchors.remove(anchor.anchorUUID) != null
                         }
-                        if (removed && !TraceStateStore.state.value.stageLocked && activeAnchorId == anchor.anchorUUID) {
+                        if (removed && !(TraceStateStore.state.value.stageLocked || TraceStateStore.state.value.isLocked) && activeAnchorId == anchor.anchorUUID) {
                             activeAnchorId = null
                             resnapToBestTarget()
                         } else if (removed) {
@@ -244,7 +247,7 @@ private class ProjectionEntityHolder : AutoCloseable {
 
     fun resnapToBestTarget() {
         val state = TraceStateStore.state.value
-        if (state.stageLocked) return
+        if (state.stageLocked || state.isLocked) return
 
         val isWall = state.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         val candidates = synchronized(anchors) {
@@ -339,17 +342,19 @@ private class ProjectionEntityHolder : AutoCloseable {
         val widthM = state.stageWidthMeters.coerceIn(minW, maxW)
         val heightM = (widthM / aspect).coerceIn(0.12f, maxH)
 
+        val isFrozen = state.stageLocked || state.isLocked
+
         // Rebuild mesh when size changes significantly (> 4mm) — keep smooth scale transform between updates
         val needsMeshRebuild = currentMesh == null ||
-            (!state.stageLocked && (abs(widthM - lastWidth) > 0.004f || abs(heightM - lastHeight) > 0.004f))
+            (!isFrozen && (abs(widthM - lastWidth) > 0.004f || abs(heightM - lastHeight) > 0.004f))
         if (needsMeshRebuild) {
             val mesh = MeshResource.createPlane(widthM, heightM)
             currentMesh = mesh
-            updateInteractionBox(widthM, heightM, state.stageLocked)
+            updateInteractionBox(widthM, heightM, isFrozen)
             lastWidth = widthM
             lastHeight = heightM
-        } else if (lastLocked != state.stageLocked) {
-            updateInteractionBox(lastWidth.coerceAtLeast(minW), lastHeight.coerceAtLeast(0.12f), state.stageLocked)
+        } else if (lastLocked != isFrozen) {
+            updateInteractionBox(lastWidth.coerceAtLeast(minW), lastHeight.coerceAtLeast(0.12f), isFrozen)
         }
 
         // Update texture when image / frame / grid / mural calibration settings change
@@ -396,8 +401,8 @@ private class ProjectionEntityHolder : AutoCloseable {
             planeEntity.components.set(ModelComponent(mesh, mat))
         }
 
-        // Freeze transform completely when stageLocked is enabled
-        if (state.stageLocked) return
+        // Freeze transform completely when locked (either top-bar lock or stage lock)
+        if (isFrozen) return
 
         val transform = planeEntity.components[TransformComponent::class.java] ?: TransformComponent()
         val snappedAnchor = if (state.autoSnapDesk) {

@@ -759,7 +759,7 @@ object TraceStateStore {
         scaleMultiplier: Float,
         deltaRollDeg: Float,
     ) = _state.update {
-        if (it.stageLocked) return@update it
+        if (it.stageLocked || it.isLocked) return@update it
         val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         val offsetBound = if (isWall) 2.00f else 0.45f
         val yBound = if (isWall) 1.50f else 0.60f
