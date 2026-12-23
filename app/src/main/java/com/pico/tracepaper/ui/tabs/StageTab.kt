@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +32,7 @@ fun StageTabContent(
     onToggleStage: () -> Unit,
 ) {
     val isWall = state.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+    val context = LocalContext.current
 
     GlassSection("投射目标") {
         Row(
@@ -95,6 +97,22 @@ fun StageTabContent(
     }
 
     if (isWall) {
+        GlassSection("内置壁画") {
+            val selected = state.customImageName == "双龙戏珠 · 车马出行"
+            ToggleButton(
+                checked = selected,
+                onCheckedChange = {
+                    TraceStateStore.selectBundledMural(
+                        context = context,
+                        assetPath = "murals/twin_dragons_chariot.jpg",
+                        title = "双龙戏珠 · 车马出行",
+                        defaultWidthMeters = 3.5f,
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("双龙戏珠 · 车马出行", fontSize = 12.sp) }
+        }
+
         GlassSection("壁画尺寸与校准") {
             Row(
                 modifier = Modifier.fillMaxWidth(),

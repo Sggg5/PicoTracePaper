@@ -2,6 +2,7 @@ package com.pico.tracepaper.state
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -745,6 +746,58 @@ object TraceStateStore {
             )
         }
         reprocess()
+    }
+
+    fun selectBundledMural(
+        context: Context,
+        assetPath: String,
+        title: String,
+        defaultWidthMeters: Float = 3.5f,
+    ) {
+        scope.launch {
+            _state.update { it.copy(isProcessing = true, errorMessage = null) }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.assets.open(assetPath).use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                            ?: error("无法解码内置壁画")
+                    }
+                }.map { TraceImageProcessor.normalizeBitmap(it, maxDim = 2400) }
+            }
+            result.onSuccess { bmp ->
+                _state.update {
+                    it.copy(
+                        isCopybookMode = false,
+                        isCoupletMode = false,
+                        selectedTemplateId = "",
+                        customImageName = title,
+                        sourceBitmap = bmp,
+                        filterMode = TraceFilterMode.ORIGINAL,
+                        lineTint = LineTint.ORIGINAL,
+                        transparentWhite = false,
+                        opacity = 0.85f,
+                        projectionTargetMode = ProjectionTargetMode.WALL_MURAL,
+                        stageWidthMeters = defaultWidthMeters.coerceIn(0.50f, 5.00f),
+                        stageDistance = if (it.stageDistance < 1.2f) 2.2f else it.stageDistance.coerceIn(0.50f, 5.00f),
+                        stageTiltDeg = 0f,
+                        showWallCalibrationMarks = true,
+                        offsetX = 0f,
+                        offsetY = 0f,
+                        rotationDeg = 0f,
+                        scale = 1f,
+                        resnapCounter = it.resnapCounter + 1,
+                    )
+                }
+                reprocess()
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        isProcessing = false,
+                        errorMessage = "加载壁画失败：${err.message ?: "未知错误"}",
+                    )
+                }
+            }
+        }
     }
 
     fun setStageTiltDeg(deg: Float) = _state.update { it.copy(stageTiltDeg = deg.coerceIn(0f, 90f)) }
