@@ -406,6 +406,10 @@ object TraceStateStore {
                         selectedTemplateId = "",
                         customImageName = name,
                         sourceBitmap = bmp,
+                        filterMode = TraceFilterMode.LINE_ART,
+                        transparentWhite = true,
+                        lineTint = if (it.lineTint == LineTint.ORIGINAL) LineTint.CYAN else it.lineTint,
+                        opacity = 0.85f,
                         offsetX = 0f,
                         offsetY = 0f,
                         rotationDeg = 0f,
@@ -434,6 +438,10 @@ object TraceStateStore {
                 selectedTemplateId = "",
                 customImageName = name,
                 sourceBitmap = normalized,
+                filterMode = TraceFilterMode.LINE_ART,
+                transparentWhite = true,
+                lineTint = if (it.lineTint == LineTint.ORIGINAL) LineTint.CYAN else it.lineTint,
+                opacity = 0.85f,
                 offsetX = 0f,
                 offsetY = 0f,
                 rotationDeg = 0f,
@@ -746,6 +754,7 @@ object TraceStateStore {
 
     fun applyStageTransformGesture(
         deltaX: Float,
+        deltaY: Float,
         deltaZ: Float,
         scaleMultiplier: Float,
         deltaRollDeg: Float,
@@ -753,10 +762,12 @@ object TraceStateStore {
         if (it.stageLocked) return@update it
         val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         val offsetBound = if (isWall) 2.00f else 0.45f
+        val yBound = if (isWall) 1.50f else 0.60f
         val minW = if (isWall) 0.50f else 0.12f
         val maxW = if (isWall) 5.00f else 0.90f
         it.copy(
             deskOffsetX = (it.deskOffsetX + deltaX).coerceIn(-offsetBound, offsetBound),
+            deskOffsetY = (it.deskOffsetY + deltaY).coerceIn(-yBound, yBound),
             deskOffsetZ = (it.deskOffsetZ + deltaZ).coerceIn(-offsetBound, offsetBound),
             stageWidthMeters = (it.stageWidthMeters * scaleMultiplier).coerceIn(minW, maxW),
             stageRollDeg = wrapAngle(it.stageRollDeg + deltaRollDeg),
@@ -767,6 +778,7 @@ object TraceStateStore {
         val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         it.copy(
             deskOffsetX = 0f,
+            deskOffsetY = 0f,
             deskOffsetZ = 0f,
             stageDistance = if (isWall) 2.00f else 0.52f,
             stageHeight = if (isWall) 0.0f else -0.22f,

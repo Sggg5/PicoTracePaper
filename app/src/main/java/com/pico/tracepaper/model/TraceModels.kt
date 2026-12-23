@@ -191,6 +191,7 @@ data class TraceUiState(
     val deskSnapStatus: String = "未开启",
     val detectedTableCount: Int = 0,
     val deskOffsetX: Float = 0f,
+    val deskOffsetY: Float = 0f,
     val deskOffsetZ: Float = 0f,
     val resnapCounter: Int = 0,
     val stageDistance: Float = 0.52f,

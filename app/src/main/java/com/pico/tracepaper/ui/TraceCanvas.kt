@@ -197,18 +197,23 @@ private fun PaperCornerMarks(
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
         )
 
-        // Four corner L-brackets
+        // Four corner L-brackets + circular alignment handles
+        val handleR = 6.dp.toPx()
         // Top-left
         drawLine(color, Offset(pad, pad), Offset(pad + len, pad), stroke, cap = StrokeCap.Round)
         drawLine(color, Offset(pad, pad), Offset(pad, pad + len), stroke, cap = StrokeCap.Round)
+        drawCircle(color, handleR, Offset(pad, pad))
         // Top-right
         drawLine(color, Offset(w - pad, pad), Offset(w - pad - len, pad), stroke, cap = StrokeCap.Round)
         drawLine(color, Offset(w - pad, pad), Offset(w - pad, pad + len), stroke, cap = StrokeCap.Round)
+        drawCircle(color, handleR, Offset(w - pad, pad))
         // Bottom-left
         drawLine(color, Offset(pad, h - pad), Offset(pad + len, h - pad), stroke, cap = StrokeCap.Round)
         drawLine(color, Offset(pad, h - pad), Offset(pad, h - pad - len), stroke, cap = StrokeCap.Round)
+        drawCircle(color, handleR, Offset(pad, h - pad))
         // Bottom-right
         drawLine(color, Offset(w - pad, h - pad), Offset(w - pad - len, h - pad), stroke, cap = StrokeCap.Round)
         drawLine(color, Offset(w - pad, h - pad), Offset(w - pad, h - pad - len), stroke, cap = StrokeCap.Round)
+        drawCircle(color, handleR, Offset(w - pad, h - pad))
     }
 }

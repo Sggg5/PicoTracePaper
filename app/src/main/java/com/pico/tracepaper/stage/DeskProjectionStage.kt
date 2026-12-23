@@ -86,6 +86,7 @@ fun DeskProjectionStage() {
         state.wallGridStepMeters,
         state.autoSnapDesk,
         state.deskOffsetX,
+        state.deskOffsetY,
         state.deskOffsetZ,
         state.stageWidthMeters,
         state.stageDistance,
@@ -127,6 +128,7 @@ fun DeskProjectionStage() {
 
                     val isWall = current.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
                     val deltaOffsetX = dxMeters
+                    val deltaOffsetY = if (isWall) 0f else -dyMeters
                     val deltaOffsetZ = if (isWall) -dyMeters else dzMeters
 
                     val q = value.rotation.toQuaternion()
@@ -142,6 +144,7 @@ fun DeskProjectionStage() {
 
                     TraceStateStore.applyStageTransformGesture(
                         deltaX = deltaOffsetX,
+                        deltaY = deltaOffsetY,
                         deltaZ = deltaOffsetZ,
                         scaleMultiplier = safeScale,
                         deltaRollDeg = if (abs(deltaRollDeg) < 45f) deltaRollDeg else 0f,
@@ -427,11 +430,11 @@ private class ProjectionEntityHolder : AutoCloseable {
                     )
                 }
             } else {
-                // Snap flat onto detected tabletop with +4 mm hover to avoid Z-fighting
+                // Snap flat onto detected tabletop with +4 mm hover + optional Y lift (拿高拿低)
                 transform.setPosition(
                     Vector3(
                         localAnchorPos.x + state.deskOffsetX,
-                        localAnchorPos.y + 0.004f,
+                        localAnchorPos.y + 0.004f + state.deskOffsetY,
                         localAnchorPos.z + state.deskOffsetZ,
                     ),
                 )
@@ -457,7 +460,7 @@ private class ProjectionEntityHolder : AutoCloseable {
                 transform.setPosition(
                     Vector3(
                         state.deskOffsetX,
-                        state.stageHeight,
+                        state.stageHeight + state.deskOffsetY,
                         -state.stageDistance + state.deskOffsetZ,
                     ),
                 )

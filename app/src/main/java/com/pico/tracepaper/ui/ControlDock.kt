@@ -113,6 +113,15 @@ fun TopActionBar(
         ) { Text("春联", fontSize = 12.sp) }
 
         ToggleButton(
+            checked = state.projectionTargetMode == com.pico.tracepaper.model.ProjectionTargetMode.WALL_MURAL && state.activeTab == InspectorTab.STAGE,
+            onCheckedChange = {
+                TraceStateStore.setProjectionTargetMode(com.pico.tracepaper.model.ProjectionTargetMode.WALL_MURAL)
+                TraceStateStore.setActiveTab(InspectorTab.STAGE)
+                if (!state.isStageOpen) onToggleStage()
+            },
+        ) { Text("壁画", fontSize = 12.sp) }
+
+        ToggleButton(
             checked = state.isGhostMode,
             onCheckedChange = { TraceStateStore.toggleGhostMode() },
         ) { Text("纯净", fontSize = 12.sp) }
