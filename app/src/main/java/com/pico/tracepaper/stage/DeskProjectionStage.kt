@@ -302,6 +302,66 @@ private class ProjectionEntityHolder : AutoCloseable {
 
     private fun horizontalDist(v: Vector3): Float = sqrt(v.x * v.x + v.z * v.z)
 
+    private fun computeWallFacingNormal(
+        anchor: PlaneAnchor,
+        wallRot: com.pico.spatial.core.math.Quat,
+        localAnchorPos: Vector3,
+    ): Vector3 {
+        // 1) Derive true geometric normal from anchor polygon vertices when available
+        val verts = anchor.vertices
+        var rawNormal: Vector3? = null
+        if (verts.size >= 3) {
+            val v0 = verts[0]
+            var bestLen = 0f
+            for (i in 1 until verts.size) {
+                val e1x = verts[i].x - v0.x
+                val e1y = verts[i].y - v0.y
+                val e1z = verts[i].z - v0.z
+                for (j in i + 1 until verts.size) {
+                    val e2x = verts[j].x - v0.x
+                    val e2y = verts[j].y - v0.y
+                    val e2z = verts[j].z - v0.z
+                    val cx = e1y * e2z - e1z * e2y
+                    val cy = e1z * e2x - e1x * e2z
+                    val cz = e1x * e2y - e1y * e2x
+                    val len = sqrt(cx * cx + cy * cy + cz * cz)
+                    if (len > bestLen) {
+                        bestLen = len
+                        rawNormal = Vector3(cx / len, cy / len, cz / len)
+                    }
+                }
+            }
+        }
+
+        val worldNormal = if (rawNormal != null) {
+            rotateVec(wallRot, rawNormal!!)
+        } else {
+            // Fallback: pick whichever rotated basis axis is most horizontal (perpendicular to wall)
+            val candidates = listOf(
+                rotateVec(wallRot, Vector3(0f, 0f, 1f)),
+                rotateVec(wallRot, Vector3(0f, 1f, 0f)),
+                rotateVec(wallRot, Vector3(1f, 0f, 0f)),
+            )
+            candidates.minByOrNull { abs(it.y) } ?: Vector3(0f, 0f, 1f)
+        }
+
+        // Flatten to pure horizontal vector so the wall mural/couplet stays strictly plumb & upright
+        val hLen = sqrt(worldNormal.x * worldNormal.x + worldNormal.z * worldNormal.z)
+        val nx: Float
+        val nz: Float
+        if (hLen > 0.001f) {
+            nx = worldNormal.x / hLen
+            nz = worldNormal.z / hLen
+        } else {
+            nx = 0f
+            nz = 1f
+        }
+
+        // Ensure the normal faces toward the user origin (0, y, 0)
+        val dotTowardUser = nx * (-localAnchorPos.x) + nz * (-localAnchorPos.z)
+        return if (dotTowardUser < 0f) Vector3(-nx, 0f, -nz) else Vector3(nx, 0f, nz)
+    }
+
     private fun rotateVec(q: com.pico.spatial.core.math.Quat, v: Vector3): Vector3 {
         val uvx = q.y * v.z - q.z * v.y
         val uvy = q.z * v.x - q.x * v.z
@@ -428,19 +488,10 @@ private class ProjectionEntityHolder : AutoCloseable {
         if (snappedAnchor != null) {
             val localAnchorPos = root.convertPositionFrom(snappedAnchor.transform.position, null)
             if (isWall) {
-                // PlaneAnchor local +Y is the wall outward normal; MeshResource.createPlane faces +Z.
-                // Rotate basis +90° around X so plane front (+Z) aligns with wall normal (+Y),
-                // and guarantee the normal faces toward the user origin (0, y, 0).
+                // Compute the true geometric wall normal directly from anchor vertices (fallback to rotated +Y/+Z).
+                // This avoids any mismatch in PlaneAnchor local-axis conventions so the plane lies strictly flush on the wall.
                 val wallRot = root.convertRotationFrom(snappedAnchor.transform.rotation.toQuat(), null)
-                val upNormal = rotateVec(wallRot, Vector3(0f, 1f, 0f))
-                val toOriginX = -localAnchorPos.x
-                val toOriginZ = -localAnchorPos.z
-                val dotTowardUser = upNormal.x * toOriginX + upNormal.z * toOriginZ
-                val facingNormal = if (dotTowardUser < 0f) {
-                    Vector3(-upNormal.x, -upNormal.y, -upNormal.z)
-                } else {
-                    upNormal
-                }
+                val facingNormal = computeWallFacingNormal(snappedAnchor, wallRot, localAnchorPos)
                 val wallYawRad = atan2(facingNormal.x, facingNormal.z)
                 val wallYawDeg = Math.toDegrees(wallYawRad.toDouble()).toFloat()
 
