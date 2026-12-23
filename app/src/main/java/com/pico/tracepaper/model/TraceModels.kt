@@ -1,6 +1,7 @@
 package com.pico.tracepaper.model
 
 import android.graphics.Bitmap
+import com.pico.tracepaper.data.HanziStrokeData
 import com.pico.tracepaper.network.ArticArtwork
 
 enum class TraceFilterMode(val label: String) {
@@ -133,6 +134,11 @@ data class TraceUiState(
     val copybookColumns: Int = 5,
     val copybookShowGrid: Boolean = true,
     val copybookGridColorRed: Boolean = true,
+    val copybookShowStrokeOrder: Boolean = false,
+    val copybookActiveStrokeIndex: Int = -1,
+    val copybookStrokeTotalCount: Int = 0,
+    val copybookStrokeLoading: Boolean = false,
+    val copybookStrokeDataMap: Map<Char, HanziStrokeData> = emptyMap(),
 
     // Spring Festival Couplet (春联) options
     val isCoupletMode: Boolean = false,

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.pico.tracepaper.data.HanziStrokeRepository
 import com.pico.tracepaper.graphics.CopybookRenderer
 import com.pico.tracepaper.graphics.CoupletRenderer
 import com.pico.tracepaper.graphics.TraceImageProcessor
@@ -37,6 +38,7 @@ object TraceStateStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var processJob: Job? = null
     private var onlineSearchJob: Job? = null
+    private var strokeFetchJob: Job? = null
 
     private val _state = MutableStateFlow(TraceUiState())
     val state: StateFlow<TraceUiState> = _state.asStateFlow()
@@ -158,8 +160,84 @@ object TraceStateStore {
         renderCopybook()
     }
 
+    fun setCopybookShowStrokeOrder(enabled: Boolean) {
+        _state.update {
+            it.copy(
+                copybookShowStrokeOrder = enabled,
+                copybookActiveStrokeIndex = if (enabled) it.copybookActiveStrokeIndex else -1,
+                isCopybookMode = true,
+            )
+        }
+        if (enabled) {
+            fetchMissingStrokesAndRender()
+        } else {
+            renderCopybook()
+        }
+    }
+
+    fun prevCopybookStroke() {
+        val total = _state.value.copybookStrokeTotalCount
+        if (total <= 0) return
+        _state.update {
+            val cur = it.copybookActiveStrokeIndex
+            val next = if (cur <= 0) total - 1 else cur - 1
+            it.copy(copybookActiveStrokeIndex = next)
+        }
+        renderCopybook()
+    }
+
+    fun nextCopybookStroke() {
+        val total = _state.value.copybookStrokeTotalCount
+        if (total <= 0) return
+        _state.update {
+            val cur = it.copybookActiveStrokeIndex
+            val next = if (cur < 0 || cur >= total - 1) 0 else cur + 1
+            it.copy(copybookActiveStrokeIndex = next)
+        }
+        renderCopybook()
+    }
+
+    fun showAllCopybookStrokes() {
+        _state.update { it.copy(copybookActiveStrokeIndex = -1) }
+        renderCopybook()
+    }
+
+    private fun fetchMissingStrokesAndRender() {
+        strokeFetchJob?.cancel()
+        val snap = _state.value
+        strokeFetchJob = scope.launch {
+            _state.update { it.copy(copybookStrokeLoading = true) }
+            val fetched = HanziStrokeRepository.fetchForText(snap.copybookText)
+            val merged = _state.value.copybookStrokeDataMap + fetched
+            val firstCjk = _state.value.copybookText.firstOrNull { HanziStrokeRepository.isCjkIdeograph(it) }
+            val totalStrokes = firstCjk?.let { merged[it]?.strokes?.size } ?: 0
+            _state.update {
+                it.copy(
+                    copybookStrokeDataMap = merged,
+                    copybookStrokeTotalCount = totalStrokes,
+                    copybookStrokeLoading = false,
+                    copybookActiveStrokeIndex = if (it.copybookActiveStrokeIndex >= totalStrokes) -1 else it.copybookActiveStrokeIndex,
+                )
+            }
+            renderCopybook()
+        }
+    }
+
     private fun renderCopybook() {
         val snap = _state.value
+        val firstCjk = snap.copybookText.firstOrNull { HanziStrokeRepository.isCjkIdeograph(it) }
+        val totalStrokes = firstCjk?.let { snap.copybookStrokeDataMap[it]?.strokes?.size } ?: 0
+        if (snap.copybookStrokeTotalCount != totalStrokes) {
+            _state.update { it.copy(copybookStrokeTotalCount = totalStrokes) }
+        }
+        if (snap.copybookShowStrokeOrder) {
+            val missingAny = snap.copybookText.any {
+                HanziStrokeRepository.isCjkIdeograph(it) && !snap.copybookStrokeDataMap.containsKey(it)
+            }
+            if (missingAny && !snap.copybookStrokeLoading) {
+                fetchMissingStrokesAndRender()
+            }
+        }
         scope.launch {
             _state.update { it.copy(isProcessing = true, errorMessage = null) }
             val sheet = withContext(Dispatchers.Default) {
@@ -171,6 +249,9 @@ object TraceStateStore {
                     columns = snap.copybookColumns,
                     showGrid = snap.copybookShowGrid,
                     useRedGrid = snap.copybookGridColorRed,
+                    showStrokeOrder = snap.copybookShowStrokeOrder,
+                    activeStrokeIndex = snap.copybookActiveStrokeIndex,
+                    strokeDataMap = snap.copybookStrokeDataMap,
                 )
             }
             _state.update { it.copy(sourceBitmap = sheet) }

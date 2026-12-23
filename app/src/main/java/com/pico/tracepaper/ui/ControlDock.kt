@@ -608,6 +608,48 @@ private fun CopybookTabContent(state: TraceUiState) {
             onValueChange = { TraceStateStore.setCopybookColumns(it.roundToInt()) },
         )
     }
+
+    GlassSection("笔顺引导") {
+        LabeledSwitch("显示笔顺编号", state.copybookShowStrokeOrder) {
+            TraceStateStore.setCopybookShowStrokeOrder(it)
+        }
+        if (state.copybookShowStrokeOrder) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val statusText = when {
+                    state.copybookStrokeLoading -> "加载中"
+                    state.copybookStrokeTotalCount <= 0 -> "无数据"
+                    state.copybookActiveStrokeIndex < 0 -> "全部 (${state.copybookStrokeTotalCount} 笔)"
+                    else -> "第 ${state.copybookActiveStrokeIndex + 1} / ${state.copybookStrokeTotalCount} 笔"
+                }
+                Text(text = "当前笔画", color = InkSecondary, fontSize = 11.sp)
+                Text(text = statusText, color = InkPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ToggleButton(
+                    checked = false,
+                    onCheckedChange = { TraceStateStore.prevCopybookStroke() },
+                    modifier = Modifier.weight(1f),
+                ) { Text("上一笔", fontSize = 11.sp) }
+                ToggleButton(
+                    checked = false,
+                    onCheckedChange = { TraceStateStore.nextCopybookStroke() },
+                    modifier = Modifier.weight(1f),
+                ) { Text("下一笔", fontSize = 11.sp) }
+                ToggleButton(
+                    checked = state.copybookActiveStrokeIndex < 0,
+                    onCheckedChange = { TraceStateStore.showAllCopybookStrokes() },
+                    modifier = Modifier.weight(1f),
+                ) { Text("全部", fontSize = 11.sp) }
+            }
+        }
+    }
 }
 
 @Composable

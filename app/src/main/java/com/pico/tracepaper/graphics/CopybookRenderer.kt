@@ -5,8 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
+import androidx.core.graphics.PathParser
+import com.pico.tracepaper.data.HanziStrokeData
 import com.pico.tracepaper.model.CopybookGridType
 import com.pico.tracepaper.model.CopybookPreset
 import com.pico.tracepaper.model.CopybookRenderMode
@@ -57,6 +61,9 @@ object CopybookRenderer {
         columns: Int,
         showGrid: Boolean,
         useRedGrid: Boolean,
+        showStrokeOrder: Boolean = false,
+        activeStrokeIndex: Int = -1,
+        strokeDataMap: Map<Char, HanziStrokeData> = emptyMap(),
     ): Bitmap {
         val width = 1050
         val height = 1485 // A4 aspect ratio (210 : 297)
@@ -152,15 +159,147 @@ object CopybookRenderer {
                 }
 
                 if (index < chars.size) {
-                    val ch = chars[index].toString()
-                    val cx = (left + right) * 0.5f
-                    val cy = (top + bottom) * 0.5f + baselineOffset
-                    canvas.drawText(ch, cx, cy, charPaint)
+                    val ch = chars[index]
+                    val strokeData = if (showStrokeOrder) strokeDataMap[ch] else null
+                    if (strokeData != null) {
+                        drawStrokeOrderGlyph(
+                            canvas = canvas,
+                            data = strokeData,
+                            left = left,
+                            top = top,
+                            cellSize = cellSize,
+                            useRedGrid = useRedGrid,
+                            activeStrokeIndex = activeStrokeIndex,
+                        )
+                    } else {
+                        val cx = (left + right) * 0.5f
+                        val cy = (top + bottom) * 0.5f + baselineOffset
+                        canvas.drawText(ch.toString(), cx, cy, charPaint)
+                    }
                 }
             }
         }
 
         return bmp
+    }
+
+    private fun drawStrokeOrderGlyph(
+        canvas: Canvas,
+        data: HanziStrokeData,
+        left: Float,
+        top: Float,
+        cellSize: Float,
+        useRedGrid: Boolean,
+        activeStrokeIndex: Int,
+    ) {
+        // Inner padding so strokes sit comfortably inside the grid cell
+        val pad = cellSize * 0.08f
+        val innerSize = cellSize - pad * 2f
+        val scale = innerSize / 1024f
+        val originLeft = left + pad
+        val originTop = top + pad
+
+        // hanzi-writer-data uses Y-up coordinates (y: -124..900)
+        // Map (x, y) -> (originLeft + x * scale, originTop + (900 - y) * scale)
+        val matrix = Matrix().apply {
+            postScale(scale, -scale)
+            postTranslate(originLeft, originTop + 900f * scale)
+        }
+
+        val highlightColor = if (useRedGrid) Color.rgb(225, 29, 72) else Color.rgb(2, 132, 199)
+        val baseFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(65, 30, 41, 59)
+        }
+        val baseOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (cellSize * 0.012f).coerceIn(1f, 2f)
+            color = Color.argb(135, 30, 41, 59)
+        }
+        val activeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(225, Color.red(highlightColor), Color.green(highlightColor), Color.blue(highlightColor))
+        }
+        val doneFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(120, 51, 65, 85)
+        }
+        val medianPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (cellSize * 0.022f).coerceIn(2f, 4f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = Color.argb(235, 250, 204, 21)
+            pathEffect = DashPathEffect(floatArrayOf(cellSize * 0.04f, cellSize * 0.03f), 0f)
+        }
+
+        val parsedPaths = data.strokes.mapNotNull { svg ->
+            runCatching {
+                PathParser.createPathFromPathData(svg)?.apply { transform(matrix) }
+            }.getOrNull()
+        }
+
+        val hasActive = activeStrokeIndex in parsedPaths.indices
+
+        // 1) Draw base/previous/upcoming strokes
+        parsedPaths.forEachIndexed { idx, path ->
+            when {
+                hasActive && idx == activeStrokeIndex -> Unit // drawn on top in step 2
+                hasActive && idx < activeStrokeIndex -> canvas.drawPath(path, doneFillPaint)
+                else -> {
+                    canvas.drawPath(path, baseFillPaint)
+                    canvas.drawPath(path, baseOutlinePaint)
+                }
+            }
+        }
+
+        // 2) Draw active highlighted stroke + median direction guide
+        if (hasActive) {
+            canvas.drawPath(parsedPaths[activeStrokeIndex], activeFillPaint)
+            val pts = data.medians.getOrNull(activeStrokeIndex)
+            if (!pts.isNullOrEmpty() && pts.size >= 2) {
+                val mp = Path()
+                val first = pts[0]
+                mp.moveTo(originLeft + first.first * scale, originTop + (900f - first.second) * scale)
+                for (k in 1 until pts.size) {
+                    val p = pts[k]
+                    mp.lineTo(originLeft + p.first * scale, originTop + (900f - p.second) * scale)
+                }
+                canvas.drawPath(mp, medianPaint)
+            }
+        }
+
+        // 3) Draw circular stroke-order number badges at medians[i][0]
+        val badgeRadius = (cellSize * 0.075f).coerceIn(7f, 16f)
+        val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val badgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f
+            color = Color.WHITE
+        }
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = badgeRadius * 1.25f
+            isFakeBoldText = true
+        }
+        val numOffsetY = -(numPaint.fontMetrics.ascent + numPaint.fontMetrics.descent) * 0.5f
+
+        data.medians.forEachIndexed { idx, pts ->
+            val start = pts.firstOrNull() ?: return@forEachIndexed
+            val bx = originLeft + start.first * scale
+            val by = originTop + (900f - start.second) * scale
+            val isActive = hasActive && idx == activeStrokeIndex
+            val r = if (isActive) badgeRadius * 1.22f else badgeRadius
+            badgeBgPaint.color = when {
+                isActive -> highlightColor
+                hasActive -> Color.argb(150, 71, 85, 105)
+                else -> Color.argb(215, Color.red(highlightColor), Color.green(highlightColor), Color.blue(highlightColor))
+            }
+            canvas.drawCircle(bx, by, r, badgeBgPaint)
+            canvas.drawCircle(bx, by, r, badgeStrokePaint)
+            canvas.drawText((idx + 1).toString(), bx, by + numOffsetY, numPaint)
+        }
     }
 
     private fun drawCellGrid(
