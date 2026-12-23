@@ -3,6 +3,7 @@ package com.pico.tracepaper.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,16 +150,38 @@ fun InspectorPanel(
     state: TraceUiState,
     onPickImage: () -> Unit,
     onToggleStage: () -> Unit,
+    onDragHeader: (dx: Float, dy: Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
-            .width(420.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .width(388.dp)
+            .clip(RoundedCornerShape(28.dp))
             .backgroundMaterial(enable = true, style = Material.Regular)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Sleek drag grip handle bar so user can freely drag this panel anywhere
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDragHeader(dragAmount.x, dragAmount.y)
+                    }
+                }
+                .padding(top = 2.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0x440F172A)),
+            )
+        }
         // Flat translucent tab track inside the single outer glass panel (avoids nested material Z-fighting)
         Row(
             modifier = Modifier
