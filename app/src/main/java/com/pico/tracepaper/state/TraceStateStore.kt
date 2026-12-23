@@ -20,6 +20,8 @@ import com.pico.tracepaper.model.LineTint
 import com.pico.tracepaper.model.PaperPreset
 import com.pico.tracepaper.model.TraceFilterMode
 import com.pico.tracepaper.model.TraceUiState
+import com.pico.tracepaper.network.ArticApiClient
+import com.pico.tracepaper.network.ArticArtwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +36,7 @@ import kotlinx.coroutines.withContext
 object TraceStateStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var processJob: Job? = null
+    private var onlineSearchJob: Job? = null
 
     private val _state = MutableStateFlow(TraceUiState())
     val state: StateFlow<TraceUiState> = _state.asStateFlow()
@@ -333,6 +336,87 @@ object TraceStateStore {
                     it.copy(
                         isProcessing = false,
                         errorMessage = "导入图片失败：${err.message ?: "无法读取文件"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadFromRemoteBitmap(name: String, bitmap: Bitmap) {
+        val normalized = TraceImageProcessor.normalizeBitmap(bitmap)
+        _state.update {
+            it.copy(
+                isCopybookMode = false,
+                isCoupletMode = false,
+                selectedTemplateId = "",
+                customImageName = name,
+                sourceBitmap = normalized,
+                offsetX = 0f,
+                offsetY = 0f,
+                rotationDeg = 0f,
+                scale = 1f,
+                errorMessage = null,
+                importingArtworkId = null,
+            )
+        }
+        reprocess()
+    }
+
+    fun setOnlineSearchQuery(query: String) {
+        _state.update { it.copy(onlineSearchQuery = query) }
+    }
+
+    fun searchOnlineArtworks(query: String = _state.value.onlineSearchQuery) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        onlineSearchJob?.cancel()
+        onlineSearchJob = scope.launch {
+            _state.update {
+                it.copy(
+                    onlineSearchQuery = trimmed,
+                    isSearchingOnline = true,
+                    onlineSearchError = null,
+                    onlineHasSearched = true,
+                )
+            }
+            val result = ArticApiClient.searchArtworks(trimmed)
+            result.onSuccess { items ->
+                _state.update {
+                    it.copy(
+                        isSearchingOnline = false,
+                        onlineResults = items,
+                        onlineSearchError = if (items.isEmpty()) "未找到相关作品" else null,
+                    )
+                }
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        isSearchingOnline = false,
+                        onlineResults = emptyList(),
+                        onlineSearchError = "搜索失败：${err.message ?: "网络异常"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun importOnlineArtwork(artwork: ArticArtwork) {
+        if (_state.value.importingArtworkId != null) return
+        scope.launch {
+            _state.update {
+                it.copy(
+                    importingArtworkId = artwork.id,
+                    onlineSearchError = null,
+                )
+            }
+            val result = ArticApiClient.downloadBitmap(artwork.fullImageUrl)
+            result.onSuccess { bmp ->
+                loadFromRemoteBitmap(artwork.title, bmp)
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        importingArtworkId = null,
+                        onlineSearchError = "导入失败：${err.message ?: "网络异常"}",
                     )
                 }
             }

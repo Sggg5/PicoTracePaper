@@ -1,6 +1,7 @@
 package com.pico.tracepaper.model
 
 import android.graphics.Bitmap
+import com.pico.tracepaper.network.ArticArtwork
 
 enum class TraceFilterMode(val label: String) {
     ORIGINAL("原图"),
@@ -113,6 +114,14 @@ data class TraceUiState(
     val processedBitmap: Bitmap? = null,
     val isProcessing: Boolean = false,
     val errorMessage: String? = null,
+
+    // Online public-domain gallery (Art Institute of Chicago)
+    val onlineSearchQuery: String = "drawing",
+    val isSearchingOnline: Boolean = false,
+    val onlineResults: List<ArticArtwork> = emptyList(),
+    val onlineHasSearched: Boolean = false,
+    val onlineSearchError: String? = null,
+    val importingArtworkId: Int? = null,
 
     // Copybook (字帖) options
     val isCopybookMode: Boolean = false,
