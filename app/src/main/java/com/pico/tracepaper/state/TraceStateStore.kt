@@ -743,6 +743,26 @@ object TraceStateStore {
     fun setStageYawDeg(deg: Float) = _state.update { it.copy(stageYawDeg = wrapAngle(deg)) }
     fun setStageRollDeg(deg: Float) = _state.update { it.copy(stageRollDeg = wrapAngle(deg)) }
     fun toggleStageLocked() = _state.update { it.copy(stageLocked = !it.stageLocked) }
+
+    fun applyStageTransformGesture(
+        deltaX: Float,
+        deltaZ: Float,
+        scaleMultiplier: Float,
+        deltaRollDeg: Float,
+    ) = _state.update {
+        if (it.stageLocked) return@update it
+        val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+        val offsetBound = if (isWall) 2.00f else 0.45f
+        val minW = if (isWall) 0.50f else 0.12f
+        val maxW = if (isWall) 5.00f else 0.90f
+        it.copy(
+            deskOffsetX = (it.deskOffsetX + deltaX).coerceIn(-offsetBound, offsetBound),
+            deskOffsetZ = (it.deskOffsetZ + deltaZ).coerceIn(-offsetBound, offsetBound),
+            stageWidthMeters = (it.stageWidthMeters * scaleMultiplier).coerceIn(minW, maxW),
+            stageRollDeg = wrapAngle(it.stageRollDeg + deltaRollDeg),
+        )
+    }
+
     fun resetStagePose() = _state.update {
         val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         it.copy(

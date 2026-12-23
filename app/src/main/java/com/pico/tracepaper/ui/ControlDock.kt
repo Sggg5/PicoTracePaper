@@ -120,7 +120,7 @@ fun TopActionBar(
         ToggleButton(
             checked = state.isStageOpen,
             onCheckedChange = { onToggleStage() },
-        ) { Text("桌面投影", fontSize = 12.sp) }
+        ) { Text("投影", fontSize = 12.sp) }
 
         ToggleButton(
             checked = false,

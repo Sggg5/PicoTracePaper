@@ -13,12 +13,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialTextureParameter
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
+import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.TextureCreateOption
 import com.pico.spatial.core.ecs.resource.TextureEncoding
 import com.pico.spatial.core.ecs.resource.TextureMipmapMode
@@ -34,6 +42,10 @@ import com.pico.spatial.sense.plane.PlaneAnchor
 import com.pico.spatial.sense.plane.PlaneOrientation
 import com.pico.spatial.sense.plane.PlaneTrackingManager
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTransformGesture
+import com.pico.spatial.ui.platform.LengthUnit
+import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 import com.pico.tracepaper.model.GridMode
 import com.pico.tracepaper.model.ProjectionTargetMode
 import com.pico.tracepaper.model.TraceUiState
@@ -42,6 +54,7 @@ import com.pico.tracepaper.state.TraceStateStore
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.sqrt
 
 const val DESK_PROJECTION_STAGE_ID = "DeskProjectionStage"
@@ -50,6 +63,9 @@ const val DESK_PROJECTION_STAGE_ID = "DeskProjectionStage"
 fun DeskProjectionStage() {
     val state by TraceStateStore.state.collectAsState()
     val holder = remember { ProjectionEntityHolder() }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val lengthConverter = LocalPhysicalLengthConverter.current
 
     DisposableEffect(holder) {
         holder.startPlaneTracking()
@@ -82,7 +98,57 @@ fun DeskProjectionStage() {
         holder.update(state)
     }
 
-    SpatialView(modifier = Modifier.fillMaxSize()) { content, _ ->
+    // Native PICO OS 6 direct 3D manipulation:
+    // - 1 hand pinch / 1 controller ray drag: slide smoothly across desk or wall
+    // - 2 hands pinch / 2 controllers: simultaneously scale & twist-rotate
+    SpatialView(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(state.stageLocked, state.projectionTargetMode) {
+                if (state.stageLocked) return@pointerInput
+                detectSpatialTransformGesture(
+                    context = context,
+                    targetedToEntity = TargetEntity.any(),
+                ) { value ->
+                    val current = TraceStateStore.state.value
+                    if (current.stageLocked) return@detectSpatialTransformGesture
+
+                    val pxToM = { px: Float ->
+                        val dpVal = px / density.density
+                        val meters = runCatching {
+                            lengthConverter.dpToLength(dpVal.dp, LengthUnit.Meters)
+                        }.getOrElse { dpVal * 0.0008f }
+                        if (meters == 0f && px != 0f) dpVal * 0.0008f else meters
+                    }
+
+                    val dxMeters = pxToM(value.dragAmount.x)
+                    val dyMeters = pxToM(value.dragAmount.y)
+                    val dzMeters = pxToM(value.dragAmount.z)
+
+                    val isWall = current.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
+                    val deltaOffsetX = dxMeters
+                    val deltaOffsetZ = if (isWall) -dyMeters else dzMeters
+
+                    val q = value.rotation.toQuaternion()
+                    // Twist angle around the plane normal (approximate Z-axis roll in degrees)
+                    val deltaRollRad = 2f * atan2(q.z, q.w)
+                    val deltaRollDeg = Math.toDegrees(deltaRollRad.toDouble()).toFloat()
+
+                    val safeScale = if (value.scaleValue.isFinite() && value.scaleValue > 0.01f) {
+                        value.scaleValue
+                    } else {
+                        1f
+                    }
+
+                    TraceStateStore.applyStageTransformGesture(
+                        deltaX = deltaOffsetX,
+                        deltaZ = deltaOffsetZ,
+                        scaleMultiplier = safeScale,
+                        deltaRollDeg = if (abs(deltaRollDeg) < 45f) deltaRollDeg else 0f,
+                    )
+                }
+            },
+    ) { content, _ ->
         content.addEntity(holder.root)
         holder.update(state)
     }
@@ -97,6 +163,7 @@ private class ProjectionEntityHolder : AutoCloseable {
     private var lastBitmapKey: Int = 0
     private var lastWidth: Float = -1f
     private var lastHeight: Float = -1f
+    private var lastLocked: Boolean? = null
     private var closed = false
 
     // Detected real-world plane anchors (tables & walls)
@@ -229,6 +296,33 @@ private class ProjectionEntityHolder : AutoCloseable {
 
     private fun horizontalDist(v: Vector3): Float = sqrt(v.x * v.x + v.z * v.z)
 
+    private fun updateInteractionBox(widthM: Float, heightM: Float, locked: Boolean) {
+        if (locked) {
+            if (lastLocked != true) {
+                planeEntity.components.remove(InteractableComponent::class.java)
+                planeEntity.components.remove(CollisionComponent::class.java)
+                lastLocked = true
+            }
+            return
+        }
+        val needsRebuild = lastLocked != false ||
+            abs(widthM - lastWidth) > 0.02f ||
+            abs(heightM - lastHeight) > 0.02f
+        if (needsRebuild) {
+            planeEntity.components.set(InteractableComponent())
+            // Thin 5 cm collision slab makes hand-pinch & controller-ray grabbing effortless
+            planeEntity.components.set(
+                CollisionComponent(
+                    collisionShape = listOf(
+                        ShapeResource.createBox(Vector3(widthM.coerceAtLeast(0.15f), heightM.coerceAtLeast(0.15f), 0.05f)),
+                    ),
+                    physicsMaterial = PhysicsMaterialResource(),
+                ),
+            )
+            lastLocked = false
+        }
+    }
+
     fun update(state: TraceUiState) {
         if (closed) return
 
@@ -242,14 +336,17 @@ private class ProjectionEntityHolder : AutoCloseable {
         val widthM = state.stageWidthMeters.coerceIn(minW, maxW)
         val heightM = (widthM / aspect).coerceIn(0.12f, maxH)
 
-        // When locked, keep the existing mesh & transform completely frozen against drift
-        if (!state.stageLocked || currentMesh == null) {
-            if (abs(widthM - lastWidth) > 0.002f || abs(heightM - lastHeight) > 0.002f) {
-                val mesh = MeshResource.createPlane(widthM, heightM)
-                currentMesh = mesh
-                lastWidth = widthM
-                lastHeight = heightM
-            }
+        // Rebuild mesh when size changes significantly (> 4mm) — keep smooth scale transform between updates
+        val needsMeshRebuild = currentMesh == null ||
+            (!state.stageLocked && (abs(widthM - lastWidth) > 0.004f || abs(heightM - lastHeight) > 0.004f))
+        if (needsMeshRebuild) {
+            val mesh = MeshResource.createPlane(widthM, heightM)
+            currentMesh = mesh
+            updateInteractionBox(widthM, heightM, state.stageLocked)
+            lastWidth = widthM
+            lastHeight = heightM
+        } else if (lastLocked != state.stageLocked) {
+            updateInteractionBox(lastWidth.coerceAtLeast(minW), lastHeight.coerceAtLeast(0.12f), state.stageLocked)
         }
 
         // Update texture when image / frame / grid / mural calibration settings change
@@ -260,8 +357,8 @@ private class ProjectionEntityHolder : AutoCloseable {
             isWall,
             state.showWallCalibrationMarks,
             state.wallGridStepMeters,
-            (widthM * 100f).toInt(),
-            (heightM * 100f).toInt(),
+            (widthM * 20f).toInt(),
+            (heightM * 20f).toInt(),
         ).contentHashCode()
 
         if (currentTexture == null || texKey != lastBitmapKey) {
@@ -391,7 +488,6 @@ private class ProjectionEntityHolder : AutoCloseable {
         val w = out.width.toFloat()
         val h = out.height.toFloat()
 
-        // Physical meter-spaced dashed grid for wall mural calibration
         if (isWallMural && showWallCalibration) {
             val stepM = wallGridStepMeters.coerceIn(0.25f, 1.0f)
             val pxPerMeterX = w / widthMeters.coerceAtLeast(0.1f)
@@ -414,7 +510,6 @@ private class ProjectionEntityHolder : AutoCloseable {
                 my += stepM
             }
 
-            // Corner L-brackets + crosshair reticles for chalk/pencil marking
             val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(235, 0, 229, 255)
                 strokeWidth = (minOf(w, h) * 0.006f).coerceAtLeast(3f)
