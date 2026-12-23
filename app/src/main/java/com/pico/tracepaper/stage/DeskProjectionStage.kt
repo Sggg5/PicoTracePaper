@@ -336,7 +336,7 @@ private class ProjectionEntityHolder : AutoCloseable {
         val isWall = state.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         val aspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
 
-        val minW = if (isWall) 0.50f else 0.12f
+        val minW = if (isWall) 0.18f else 0.12f
         val maxW = if (isWall) 5.00f else 0.90f
         val maxH = if (isWall) 6.00f else 1.20f
         val widthM = state.stageWidthMeters.coerceIn(minW, maxW)

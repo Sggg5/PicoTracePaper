@@ -188,7 +188,7 @@ fun StageTabContent(
 
     GlassSection(if (isWall) "墙面微调" else "桌面微调") {
         val disabled = state.stageLocked
-        val minW = if (isWall) 0.50f else 0.12f
+        val minW = if (isWall) 0.18f else 0.12f
         val maxW = if (isWall) 5.00f else 0.90f
         val offsetBound = if (isWall) 2.00f else 0.45f
         val minD = if (isWall) 0.50f else 0.30f

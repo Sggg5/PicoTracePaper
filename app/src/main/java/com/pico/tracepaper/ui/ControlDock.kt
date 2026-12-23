@@ -226,7 +226,7 @@ fun InspectorPanel(
             when (state.activeTab) {
                 InspectorTab.IMAGE -> ImageTabContent(state, onPickImage)
                 InspectorTab.COPYBOOK -> CopybookTabContent(state)
-                InspectorTab.COUPLET -> CoupletTabContent(state)
+                InspectorTab.COUPLET -> CoupletTabContent(state, onOpenWallStage = onToggleStage)
                 InspectorTab.FILTER -> FilterTabContent(state)
                 InspectorTab.LAYOUT -> LayoutTabContent(state)
                 InspectorTab.STAGE -> StageTabContent(state, onToggleStage)

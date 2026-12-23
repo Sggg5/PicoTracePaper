@@ -363,6 +363,27 @@ object TraceStateStore {
         renderCouplet()
     }
 
+    fun prepareCoupletOnWall() = _state.update {
+        val defaultWidth = when (it.coupletPart) {
+            CoupletPart.UPPER, CoupletPart.LOWER -> 0.24f
+            CoupletPart.HORIZONTAL -> 0.85f
+            CoupletPart.FU -> 0.36f
+            CoupletPart.FULL_SET -> 1.25f
+        }
+        it.copy(
+            isCoupletMode = true,
+            isCopybookMode = false,
+            projectionTargetMode = ProjectionTargetMode.WALL_MURAL,
+            stageWidthMeters = defaultWidth,
+            stageDistance = 1.60f,
+            stageHeight = 0.0f,
+            stageTiltDeg = 0f,
+            autoSnapDesk = true,
+            showWallCalibrationMarks = false,
+            resnapCounter = it.resnapCounter + 1,
+        )
+    }
+
     private fun renderCouplet() {
         val snap = _state.value
         scope.launch {
@@ -616,6 +637,7 @@ object TraceStateStore {
 
     fun setGridMode(mode: GridMode) = _state.update { it.copy(gridMode = mode) }
     fun setPaperPreset(preset: PaperPreset) = _state.update { it.copy(paperPreset = preset) }
+    fun setPreviewFrameScale(scale: Float) = _state.update { it.copy(previewFrameScale = scale.coerceIn(0.40f, 1.00f)) }
     fun setShowPaperFrame(show: Boolean) = _state.update { it.copy(showPaperFrame = show) }
 
     fun toggleLocked() = _state.update {
@@ -723,7 +745,7 @@ object TraceStateStore {
     }
 
     fun setStageWidthMeters(m: Float) = _state.update {
-        val minW = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 0.50f else 0.12f
+        val minW = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 0.18f else 0.12f
         val maxW = if (it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL) 5.00f else 0.90f
         it.copy(stageWidthMeters = m.coerceIn(minW, maxW))
     }
@@ -816,7 +838,7 @@ object TraceStateStore {
         val isWall = it.projectionTargetMode == ProjectionTargetMode.WALL_MURAL
         val offsetBound = if (isWall) 2.00f else 0.45f
         val yBound = if (isWall) 1.50f else 0.60f
-        val minW = if (isWall) 0.50f else 0.12f
+        val minW = if (isWall) 0.18f else 0.12f
         val maxW = if (isWall) 5.00f else 0.90f
         it.copy(
             deskOffsetX = (it.deskOffsetX + deltaX).coerceIn(-offsetBound, offsetBound),

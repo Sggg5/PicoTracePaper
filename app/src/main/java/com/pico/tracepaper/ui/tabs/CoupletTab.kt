@@ -38,7 +38,10 @@ import com.pico.tracepaper.ui.components.GlassSection
 import com.pico.tracepaper.ui.components.LabeledSwitch
 
 @Composable
-fun CoupletTabContent(state: TraceUiState) {
+fun CoupletTabContent(
+    state: TraceUiState,
+    onOpenWallStage: () -> Unit = {},
+) {
     var upperDraft by remember(state.coupletUpper) { mutableStateOf(state.coupletUpper) }
     var lowerDraft by remember(state.coupletLower) { mutableStateOf(state.coupletLower) }
     var horizontalDraft by remember(state.coupletHorizontal) { mutableStateOf(state.coupletHorizontal) }
@@ -72,6 +75,13 @@ fun CoupletTabContent(state: TraceUiState) {
         if (state.coupletPart == CoupletPart.FU) {
             LabeledSwitch("倒贴福字", state.coupletFuInverted) { TraceStateStore.setCoupletFuInverted(it) }
         }
+        Button(
+            onClick = {
+                TraceStateStore.prepareCoupletOnWall()
+                if (!state.isStageOpen) onOpenWallStage()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (state.isStageOpen && state.projectionTargetMode == com.pico.tracepaper.model.ProjectionTargetMode.WALL_MURAL) "重新吸附到墙面" else "吸附到墙面", fontSize = 12.sp) }
     }
 
     GlassSection("配色") {

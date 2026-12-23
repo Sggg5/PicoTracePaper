@@ -65,8 +65,9 @@ fun TraceCanvas(
         val maxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val maxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val paddingPx = with(density) { 40.dp.toPx() }
-        val availW = (maxW - paddingPx * 2f).coerceAtLeast(100f)
-        val availH = (maxH - paddingPx * 2f).coerceAtLeast(100f)
+        val frameScale = state.previewFrameScale.coerceIn(0.40f, 1.00f)
+        val availW = ((maxW - paddingPx * 2f) * frameScale).coerceAtLeast(100f)
+        val availH = ((maxH - paddingPx * 2f) * frameScale).coerceAtLeast(100f)
 
         val ratio = state.paperPreset.aspectRatio
         val (frameWpx, frameHpx) = if (ratio == null) {

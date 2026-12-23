@@ -63,6 +63,13 @@ fun LayoutTabContent(state: TraceUiState) {
 
     GlassSection("画幅与网格") {
         LabeledSwitch("纸张角标", state.showPaperFrame) { TraceStateStore.setShowPaperFrame(it) }
+        LabeledSlider(
+            label = "预览框大小",
+            valueText = "${(state.previewFrameScale * 100f).roundToInt()}%",
+            value = state.previewFrameScale,
+            range = 0.40f..1.00f,
+            onValueChange = { TraceStateStore.setPreviewFrameScale(it) },
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

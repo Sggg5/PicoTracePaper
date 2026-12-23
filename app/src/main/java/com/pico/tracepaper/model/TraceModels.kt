@@ -177,6 +177,7 @@ data class TraceUiState(
     // Guides & chrome
     val gridMode: GridMode = GridMode.THIRDS,
     val paperPreset: PaperPreset = PaperPreset.A4_PORTRAIT,
+    val previewFrameScale: Float = 1.0f,
     val showPaperFrame: Boolean = true,
     val isLocked: Boolean = false,
     val isGhostMode: Boolean = false,
