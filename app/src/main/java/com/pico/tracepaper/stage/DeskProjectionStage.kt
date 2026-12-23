@@ -302,6 +302,20 @@ private class ProjectionEntityHolder : AutoCloseable {
 
     private fun horizontalDist(v: Vector3): Float = sqrt(v.x * v.x + v.z * v.z)
 
+    private fun rotateVec(q: com.pico.spatial.core.math.Quat, v: Vector3): Vector3 {
+        val uvx = q.y * v.z - q.z * v.y
+        val uvy = q.z * v.x - q.x * v.z
+        val uvz = q.x * v.y - q.y * v.x
+        val uuvx = q.y * uvz - q.z * uvy
+        val uuvy = q.z * uvx - q.x * uvz
+        val uuvz = q.x * uvy - q.y * uvx
+        return Vector3(
+            v.x + 2f * (q.w * uvx + uuvx),
+            v.y + 2f * (q.w * uvy + uuvy),
+            v.z + 2f * (q.w * uvz + uuvz),
+        )
+    }
+
     private fun updateInteractionBox(widthM: Float, heightM: Float, locked: Boolean) {
         if (locked) {
             if (lastLocked != true) {
@@ -414,26 +428,41 @@ private class ProjectionEntityHolder : AutoCloseable {
         if (snappedAnchor != null) {
             val localAnchorPos = root.convertPositionFrom(snappedAnchor.transform.position, null)
             if (isWall) {
-                // Snap upright onto the detected wall with slight forward hover (+8 mm)
+                // PlaneAnchor local +Y is the wall outward normal; MeshResource.createPlane faces +Z.
+                // Rotate basis +90° around X so plane front (+Z) aligns with wall normal (+Y),
+                // and guarantee the normal faces toward the user origin (0, y, 0).
+                val wallRot = root.convertRotationFrom(snappedAnchor.transform.rotation.toQuat(), null)
+                val upNormal = rotateVec(wallRot, Vector3(0f, 1f, 0f))
+                val toOriginX = -localAnchorPos.x
+                val toOriginZ = -localAnchorPos.z
+                val dotTowardUser = upNormal.x * toOriginX + upNormal.z * toOriginZ
+                val facingNormal = if (dotTowardUser < 0f) {
+                    Vector3(-upNormal.x, -upNormal.y, -upNormal.z)
+                } else {
+                    upNormal
+                }
+                val wallYawRad = atan2(facingNormal.x, facingNormal.z)
+                val wallYawDeg = Math.toDegrees(wallYawRad.toDouble()).toFloat()
+
+                // Right vector along the wall surface for horizontal left/right nudging
+                val rightX = kotlin.math.cos(wallYawRad)
+                val rightZ = -kotlin.math.sin(wallYawRad)
+
+                // Hover +12 mm along the wall's outward normal toward the user (never behind the wall)
                 transform.setPosition(
                     Vector3(
-                        localAnchorPos.x + state.deskOffsetX,
+                        localAnchorPos.x + rightX * state.deskOffsetX + facingNormal.x * 0.012f,
                         localAnchorPos.y + state.deskOffsetZ,
-                        localAnchorPos.z + 0.008f,
+                        localAnchorPos.z + rightZ * state.deskOffsetX + facingNormal.z * 0.012f,
                     ),
                 )
-                val wallRot = root.convertRotationFrom(snappedAnchor.transform.rotation.toQuat(), null)
-                if (state.stageRollDeg == 0f && state.stageYawDeg == 0f) {
-                    transform.setQuaternion(wallRot)
-                } else {
-                    transform.setQuaternion(
-                        EulerAngles(
-                            pitch = -state.stageTiltDeg,
-                            yaw = state.stageYawDeg,
-                            roll = state.stageRollDeg,
-                        ).toQuat(),
-                    )
-                }
+                transform.setQuaternion(
+                    EulerAngles(
+                        pitch = 0f,
+                        yaw = wallYawDeg + state.stageYawDeg,
+                        roll = state.stageRollDeg,
+                    ).toQuat(),
+                )
             } else {
                 // Snap flat onto detected tabletop with +4 mm hover + optional Y lift (拿高拿低)
                 transform.setPosition(
