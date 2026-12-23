@@ -1,16 +1,37 @@
 # PICO VibeLab 应用配置文件
 # 参考规范: https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/
 app:
+  id: "7722395540280934440"
   name: "灵绘描图"
-  description: "基于 PICO Spatial SDK 的 MR 透视描图与字帖临摹应用，支持线稿提取、本地图片导入、田字格/米字格描红与 3D 桌面平铺投射。"
-  category: "tools"
+  slogan: "MR 透视描图、书法字帖、春联与壁画上墙工具"
+  description: "基于 PICO Spatial SDK 开发的混合现实（MR）透视描图与艺术临摹应用。支持将线稿、书法字帖、春联与大型壁画精确投射并自动吸附到真实桌面或墙面，提供手势/手柄直接拖拽缩放旋转、锁定防误触、在线公有领域名画检索与笔顺逐笔引导功能。"
+  tags:
+    - "vibelab_server_vibe_app_tag_utility"
+  category: "application"
+  icon: "assets/icon.jpg"
+  landscape: "assets/landscape.jpg"
+  detail_images:
+    - "assets/detail-1.jpg"
+    - "assets/detail-2.jpg"
+    - "assets/detail-3.jpg"
+    - "assets/detail-4.jpg"
+    - "assets/detail-5.jpg"
+  videos:
+    - file: "assets/demo.mp4"
+      cover: "assets/demo-cover.jpg"
 
 version:
   name: "1.0.0"
-  notes: "首次发布：支持 MR 透视描图、8 款内置线稿模板、本地图片导入、Sobel 线稿提取滤镜、字帖描红（6 种格型与自定义文字）以及 3D 桌面投射模式。"
+  notes: "首次发布：支持 8 款内置线稿模板、本地图片导入与自动线稿化提取、Art Institute of Chicago CC0 在线图库检索、开源书法字帖与 hanzi-writer-data 笔顺逐笔引导、春联透明描金/红底临摹与墙面吸附、大型壁画/涂鸦上墙模式（含物理网格与四角十字准星、内置双龙戏珠壁画），以及 3D 平面自动吸附、直接拖拽缩放旋转与一键锁定防误触。"
 
 build:
   repo_url: "https://github.com/Sggg5/PicoTracePaper"
   repo_visibility: public
   tech_stack: android_spatial
   ai_tool: "Antigravity"
+  ai_model: "Gemini"
+  features:
+    - hand_tracking
+    - eye_tracking
+    - mixed_reality
+    - controller_support

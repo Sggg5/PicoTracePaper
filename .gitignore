@@ -4,9 +4,10 @@
 build/
 app/build/
 
-# Local configuration files (SDK path, credentials, VibeLab local cache)
+# Local configuration files (SDK path, credentials, VibeLab local cache & publishing workspace)
 local.properties
 .vibelab/
+/assets/
 .env
 .env.*
 .pico-env.json
