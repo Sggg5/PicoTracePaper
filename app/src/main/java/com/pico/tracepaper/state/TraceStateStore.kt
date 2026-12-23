@@ -610,9 +610,20 @@ object TraceStateStore {
     }
 
     fun setOpacity(value: Float) = _state.update { it.copy(opacity = value.coerceIn(0.05f, 1.0f)) }
-    fun setScale(value: Float) = _state.update { it.copy(scale = value.coerceIn(0.3f, 3.0f)) }
-    fun setRotation(deg: Float) = _state.update { it.copy(rotationDeg = wrapAngle(deg)) }
-    fun nudgeRotation(delta: Float) = _state.update { it.copy(rotationDeg = wrapAngle(it.rotationDeg + delta)) }
+    fun setScale(value: Float) = _state.update {
+        val s = value.coerceIn(0.3f, 3.0f)
+        it.copy(scale = s)
+    }
+
+    fun setRotation(deg: Float) = _state.update {
+        val wrapped = wrapAngle(deg)
+        it.copy(rotationDeg = wrapped, stageRollDeg = wrapped)
+    }
+
+    fun nudgeRotation(delta: Float) = _state.update {
+        val wrapped = wrapAngle(it.rotationDeg + delta)
+        it.copy(rotationDeg = wrapped, stageRollDeg = wrapped)
+    }
 
     fun applyTransformGesture(panX: Float, panY: Float, zoom: Float, rotationChange: Float) {
         _state.update {
@@ -824,7 +835,10 @@ object TraceStateStore {
 
     fun setStageTiltDeg(deg: Float) = _state.update { it.copy(stageTiltDeg = deg.coerceIn(0f, 90f)) }
     fun setStageYawDeg(deg: Float) = _state.update { it.copy(stageYawDeg = wrapAngle(deg)) }
-    fun setStageRollDeg(deg: Float) = _state.update { it.copy(stageRollDeg = wrapAngle(deg)) }
+    fun setStageRollDeg(deg: Float) = _state.update {
+        val wrapped = wrapAngle(deg)
+        it.copy(stageRollDeg = wrapped, rotationDeg = wrapped)
+    }
     fun toggleStageLocked() = _state.update { it.copy(stageLocked = !it.stageLocked) }
 
     fun applyStageTransformGesture(
@@ -846,6 +860,7 @@ object TraceStateStore {
             deskOffsetZ = (it.deskOffsetZ + deltaZ).coerceIn(-offsetBound, offsetBound),
             stageWidthMeters = (it.stageWidthMeters * scaleMultiplier).coerceIn(minW, maxW),
             stageRollDeg = wrapAngle(it.stageRollDeg + deltaRollDeg),
+            rotationDeg = wrapAngle(it.stageRollDeg + deltaRollDeg),
         )
     }
 
