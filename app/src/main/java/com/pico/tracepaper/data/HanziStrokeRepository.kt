@@ -22,10 +22,12 @@ object HanziStrokeRepository {
     private const val CDN_BASE = "https://cdn.jsdelivr.net/npm/hanzi-writer-data@latest"
     private const val CONNECT_TIMEOUT_MS = 6000
     private const val READ_TIMEOUT_MS = 8000
+    private const val FAILED_COOLDOWN_MS = 30_000L
     private const val USER_AGENT = "PicoTracePaper/1.0 (Android; PICO Spatial)"
 
     private val memoryCache = LruCache<Char, HanziStrokeData>(128)
-    private val failedChars = mutableSetOf<Char>()
+    // Short cooldown (30s) instead of permanent failure lock so transient outages recover automatically
+    private val failedTimestamps = HashMap<Char, Long>()
 
     @Volatile
     private var diskCacheDir: File? = null
@@ -61,16 +63,28 @@ object HanziStrokeRepository {
             }
         }
 
-        synchronized(failedChars) {
-            if (ch in failedChars) return@withContext null
+        val now = System.currentTimeMillis()
+        synchronized(failedTimestamps) {
+            val lastFail = failedTimestamps[ch]
+            if (lastFail != null) {
+                if (now - lastFail < FAILED_COOLDOWN_MS) {
+                    return@withContext null
+                } else {
+                    failedTimestamps.remove(ch)
+                }
+            }
         }
 
         val fetchedJson = fetchJson(ch) ?: run {
-            synchronized(failedChars) { failedChars.add(ch) }
+            synchronized(failedTimestamps) { failedTimestamps[ch] = System.currentTimeMillis() }
             return@withContext null
         }
 
-        val parsed = runCatching { parseJson(ch, fetchedJson) }.getOrNull() ?: return@withContext null
+        val parsed = runCatching { parseJson(ch, fetchedJson) }.getOrNull() ?: run {
+            synchronized(failedTimestamps) { failedTimestamps[ch] = System.currentTimeMillis() }
+            return@withContext null
+        }
+        synchronized(failedTimestamps) { failedTimestamps.remove(ch) }
         memoryCache.put(ch, parsed)
         if (cacheFile != null) {
             runCatching { cacheFile.writeText(fetchedJson, Charsets.UTF_8) }
