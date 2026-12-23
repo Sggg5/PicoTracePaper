@@ -155,11 +155,11 @@ fun InspectorPanel(
 ) {
     Column(
         modifier = modifier
-            .width(388.dp)
+            .width(420.dp)
             .clip(RoundedCornerShape(28.dp))
             .backgroundMaterial(enable = true, style = Material.Regular)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Sleek drag grip handle bar so user can freely drag this panel anywhere
         Box(
@@ -219,9 +219,9 @@ fun InspectorPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(488.dp)
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (state.activeTab) {
                 InspectorTab.IMAGE -> ImageTabContent(state, onPickImage)

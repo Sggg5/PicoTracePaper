@@ -110,7 +110,7 @@ fun HomePage() {
             )
         }
 
-        // Freely draggable InspectorPanel (drag anywhere by its top grip handle or header)
+        // Freely draggable InspectorPanel (anchored below TopActionBar so they never overlap)
         if (state.isPanelExpanded && !state.isLocked) {
             InspectorPanel(
                 state = state,
@@ -121,8 +121,8 @@ fun HomePage() {
                     panelOffsetY += dy
                 },
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(top = 56.dp, end = 4.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(top = 72.dp, end = 8.dp, bottom = 12.dp)
                     .offset { IntOffset(panelOffsetX.roundToInt(), panelOffsetY.roundToInt()) },
             )
         }
