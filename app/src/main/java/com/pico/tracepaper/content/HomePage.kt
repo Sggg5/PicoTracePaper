@@ -1,23 +1,22 @@
 package com.pico.tracepaper.content
 
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -33,7 +32,6 @@ import com.pico.tracepaper.ui.TopActionBar
 import com.pico.tracepaper.ui.TraceCanvas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Composable
 fun HomePage() {
@@ -42,12 +40,6 @@ fun HomePage() {
     val navigator = LocalSpatialNavigator.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    // Free-floating drag offsets for the control bar and inspector panel
-    var panelOffsetX by remember { mutableFloatStateOf(0f) }
-    var panelOffsetY by remember { mutableFloatStateOf(0f) }
-    var barOffsetX by remember { mutableFloatStateOf(0f) }
-    var barOffsetY by remember { mutableFloatStateOf(0f) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -93,63 +85,56 @@ fun HomePage() {
         Unit
     }
 
-    Box(
+    // Strict non-overlapping Column + Row layout:
+    // - TopActionBar always sits cleanly above workspace with generous gap
+    // - TraceCanvas and InspectorPanel never collide or clip outside window bounds
+    // - When 3D Stage is open, TraceCanvas is hidden to avoid duplicate miniature box
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Show 2D Planar TraceCanvas only when 3D Stage projection is closed
-        // (avoids showing a duplicate miniature box underneath the 3D desk/wall projection)
-        if (!state.isStageOpen) {
-            TraceCanvas(
-                state = state,
-                onTransform = { px, py, zoom, rot ->
-                    TraceStateStore.applyTransformGesture(px, py, zoom, rot)
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        // Freely draggable InspectorPanel (anchored below TopActionBar so they never overlap)
-        if (state.isPanelExpanded && !state.isLocked) {
-            InspectorPanel(
-                state = state,
-                onPickImage = openImagePicker,
-                onToggleStage = toggleStage,
-                onDragHeader = { dx, dy ->
-                    panelOffsetX += dx
-                    panelOffsetY += dy
-                },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 72.dp, end = 8.dp, bottom = 12.dp)
-                    .offset { IntOffset(panelOffsetX.roundToInt(), panelOffsetY.roundToInt()) },
-            )
-        }
-
-        // Freely draggable floating TopActionBar (collapses to unlock pill when locked)
         Box(
-            modifier = Modifier
-                .align(if (state.isLocked) Alignment.TopEnd else Alignment.TopCenter)
-                .offset {
-                    if (state.isLocked) IntOffset.Zero
-                    else IntOffset(barOffsetX.roundToInt(), barOffsetY.roundToInt())
-                }
-                .pointerInput(state.isLocked) {
-                    if (!state.isLocked) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            barOffsetX += dragAmount.x
-                            barOffsetY += dragAmount.y
-                        }
-                    }
-                },
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = if (state.isLocked) Alignment.CenterEnd else Alignment.Center,
         ) {
             TopActionBar(
                 state = state,
                 onPickImage = openImagePicker,
                 onToggleStage = toggleStage,
             )
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (!state.isStageOpen) {
+                TraceCanvas(
+                    state = state,
+                    onTransform = { px, py, zoom, rot ->
+                        TraceStateStore.applyTransformGesture(px, py, zoom, rot)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (state.isPanelExpanded && !state.isLocked) {
+                InspectorPanel(
+                    state = state,
+                    onPickImage = openImagePicker,
+                    onToggleStage = toggleStage,
+                    modifier = Modifier.fillMaxHeight(),
+                )
+            }
         }
     }
 }
